@@ -1,0 +1,118 @@
+import React, { useState, useEffect } from 'react';
+import { ModelProvider } from '../types';
+import { ApiKeysManager } from '../services/api-keys-v2';
+import { ApiKeysModal } from './ApiKeysModal';
+
+export const TopBarV2: React.FC = () => {
+  const [selectedProvider, setSelectedProvider] = useState<ModelProvider>('openai');
+  const [configurationStatus, setConfigurationStatus] = useState<Record<ModelProvider, boolean>>({
+    openai: false,
+    anthropic: false,
+    google: false,
+  });
+  const [isApiKeysModalOpen, setIsApiKeysModalOpen] = useState(false);
+
+  useEffect(() => {
+    // Update configuration status when modal closes
+    const updateStatus = () => {
+      setConfigurationStatus(ApiKeysManager.getConfigurationStatus());
+    };
+
+    updateStatus();
+
+    // Listen for storage changes (in case keys are updated elsewhere)
+    const handleStorageChange = () => {
+      updateStatus();
+    };
+
+    window.addEventListener('storage', handleStorageChange);
+    return () => window.removeEventListener('storage', handleStorageChange);
+  }, [isApiKeysModalOpen]);
+
+  const getProviderDisplayName = (provider: ModelProvider): string => {
+    switch (provider) {
+      case 'openai': return 'OpenAI';
+      case 'anthropic': return 'Anthropic';
+      case 'google': return 'Google';
+    }
+  };
+
+  const getProviderModel = (provider: ModelProvider): string => {
+    switch (provider) {
+      case 'openai': return 'GPT-3.5 Turbo';
+      case 'anthropic': return 'Claude 3 Sonnet';
+      case 'google': return 'Gemini Pro';
+    }
+  };
+
+  const getStatusIcon = (configured: boolean) => {
+    return configured ? '✅' : '⚠️';
+  };
+
+  const getStatusColor = (configured: boolean) => {
+    return configured ? 'text-green-600' : 'text-amber-600';
+  };
+
+  return (
+    <>
+      <div className="h-16 bg-white/70 backdrop-blur-sm border-b border-gray-200 flex items-center justify-between px-6">
+        <div className="flex items-center space-x-4">
+          <h1 className="text-xl font-semibold text-slate-600">Zed</h1>
+          <div className="text-sm text-slate-500">v1 MVP</div>
+        </div>
+        
+        <div className="flex items-center space-x-4">
+          {/* Model Selector with Status */}
+          <div className="flex items-center space-x-2">
+            <label className="text-sm text-slate-500">Model:</label>
+            <select 
+              value={selectedProvider}
+              onChange={(e) => setSelectedProvider(e.target.value as ModelProvider)}
+              className="px-3 py-1 text-sm bg-white border border-gray-300 rounded-md text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="openai">OpenAI GPT-3.5</option>
+              <option value="anthropic">Anthropic Claude</option>
+              <option value="google">Google Gemini</option>
+            </select>
+            <span className={`text-sm ${getStatusColor(configurationStatus[selectedProvider])}`}>
+              {getStatusIcon(configurationStatus[selectedProvider])}
+            </span>
+          </div>
+          
+          {/* Privacy Toggle Placeholder */}
+          <div className="flex items-center space-x-2">
+            <label className="text-sm text-slate-500">Privacy:</label>
+            <button className="px-3 py-1 text-sm bg-slate-100 border border-gray-300 rounded-md text-slate-500">
+              Off
+            </button>
+          </div>
+          
+          {/* API Keys Button */}
+          <button
+            onClick={() => setIsApiKeysModalOpen(true)}
+            className="flex items-center space-x-2 px-3 py-1 text-sm bg-blue-50 border border-blue-200 rounded-md text-blue-600 hover:bg-blue-100 transition-colors"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+            </svg>
+            <span>API Keys</span>
+          </button>
+          
+          {/* Settings Button */}
+          <button className="p-2 text-slate-500 hover:text-slate-600 hover:bg-slate-100 rounded-md transition-colors">
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      {/* API Keys Modal */}
+      <ApiKeysModal 
+        isOpen={isApiKeysModalOpen}
+        onClose={() => setIsApiKeysModalOpen(false)}
+      />
+    </>
+  );
+};

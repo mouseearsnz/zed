@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+@theme {
+  --color-zed-primary: #64748b;
+  --color-zed-secondary: #475569;
+  --color-zed-accent: #334155;
+  --color-zed-background: #f8fafc;
+  --color-zed-surface: #f1f5f9;
+  --color-zed-border: #e2e8f0;
+}
+
+@layer base {
+  :root {
+    font-family: Inter, system-ui, -apple-system, sans-serif;
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: var(--color-zed-background);
+    color: var(--color-zed-primary);
+  }
+}
+
+@layer components {
+  .zed-surface {
+    background-color: var(--color-zed-surface);
+    border: 1px solid var(--color-zed-border);
+    border-radius: 0.5rem;
+  }
+  
+  .zed-frosted {
+    background-color: rgb(255 255 255 / 0.7);
+    backdrop-filter: blur(2px);
+    border: 1px solid rgb(255 255 255 / 0.2);
+  }
+}

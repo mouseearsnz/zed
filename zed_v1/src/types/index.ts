@@ -1,0 +1,53 @@
+// Core type definitions for Zed v1 MVP
+
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  timestamp: Date;
+  modelProvider: ModelProvider;
+  modelName: string;
+}
+
+export interface ChatHistory {
+  id: string;
+  title: string;
+  messages: ChatMessage[];
+  createdAt: Date;
+  updatedAt: Date;
+  modelProvider: ModelProvider;
+  modelName: string;
+}
+
+export type ModelProvider = 'openai' | 'anthropic' | 'google';
+
+export interface ModelConfig {
+  provider: ModelProvider;
+  name: string;
+  displayName: string;
+  apiKey?: string;
+}
+
+export interface ApiKeyStorage {
+  openai?: string;
+  anthropic?: string;
+  google?: string;
+}
+
+export interface AppSettings {
+  apiKeys: ApiKeyStorage;
+  privacyMode: boolean;
+  selectedModel?: ModelConfig;
+}
+
+// Privacy layer interface (stub for v1)
+export interface PrivacyProcessor {
+  processPrompt(prompt: string): Promise<string>;
+  processResponse(response: string): Promise<string>;
+}
+
+// Model client interface
+export interface ModelClient {
+  sendMessage(prompt: string): Promise<string>;
+  validateApiKey(apiKey: string): Promise<boolean>;
+}

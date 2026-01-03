@@ -1,0 +1,76 @@
+import { ModelClient } from './model-clients/internal';
+import { OpenAIClient } from './model-clients/openai-client-v2';
+import { AnthropicClient } from './model-clients/anthropic-client-v2';
+import { GoogleClient } from './model-clients/google-client-v2';
+import { ModelProvider } from '../types';
+
+/**
+ * Model Factory V2
+ * Creates and manages model client instances with the new architecture
+ */
+export class ModelFactoryV2 {
+  private static clients: Map<string, ModelClient> = new Map();
+
+  /**
+   * Create a model client instance
+   */
+  static createClient(provider: ModelProvider, apiKey: string): ModelClient {
+    // Check if we already have a client instance for this API key
+    const cacheKey = `${provider}_${apiKey.substring(0, 10)}`;
+    
+    if (this.clients.has(cacheKey)) {
+      return this.clients.get(cacheKey)!;
+    }
+
+    let client: ModelClient;
+
+    switch (provider) {
+      case 'openai':
+        client = new OpenAIClient(apiKey);
+        break;
+      case 'anthropic':
+        client = new AnthropicClient(apiKey);
+        break;
+      case 'google':
+        client = new GoogleClient(apiKey);
+        break;
+      default:
+        throw new Error(`Unsupported provider: ${provider}`);
+    }
+
+    // Cache the client instance
+    this.clients.set(cacheKey, client);
+    
+    return client;
+  }
+
+  /**
+   * Get all available providers
+   */
+  static getAvailableProviders(): ModelProvider[] {
+    return ['openai', 'anthropic', 'google'];
+  }
+
+  /**
+   * Get display name for a provider
+   */
+  static getProviderDisplayName(provider: ModelProvider): string {
+    const client = this.createClient(provider, 'dummy-key');
+    return client.getDisplayName();
+  }
+
+  /**
+   * Get default model for a provider
+   */
+  static getProviderDefaultModel(provider: ModelProvider): string {
+    const client = this.createClient(provider, 'dummy-key');
+    return client.getDefaultModel();
+  }
+
+  /**
+   * Clear all client instances (useful for testing)
+   */
+  static clearClients(): void {
+    this.clients.clear();
+  }
+}
