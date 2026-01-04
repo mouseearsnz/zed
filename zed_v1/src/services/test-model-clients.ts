@@ -1,4 +1,4 @@
-/**
+.cd
  * Test file demonstrating the new model client architecture
  * This file shows how to use the V2 model clients
  */

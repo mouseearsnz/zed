@@ -1,0 +1,505 @@
+import { PrivacyRule, RedactionSpan, ScrubberResult, PrivacySettings, PrivacyType, PrivacyCategory } from './types';
+import { PrivacyStorageManager } from './storage';
+
+interface Match {
+  start: number;
+  end: number;
+  text: string;
+  rule: PrivacyRule;
+}
+
+export class PrivacyScrubber {
+  private storage: PrivacyStorageManager;
+  private DEBUG_SCRUBBER = true; // Debug mode enabled - keep console logging
+
+  constructor() {
+    this.storage = PrivacyStorageManager.getInstance();
+  }
+
+  /**
+   * Main scrubbing method - implements collect -> resolve -> tokenise -> apply flow
+   */
+  async scrub(text: string): Promise<ScrubberResult> {
+    const settings = this.storage.getSettings();
+    
+    if (this.DEBUG_SCRUBBER) {
+      console.log('\n=== SCRUBBER DEBUG START ===');
+      console.log('Original text:', `"${text}"`);
+      console.log('Settings:', { 
+        enabledGlobally: settings.enabledGlobally, 
+        rulesCount: settings.rules.length,
+        enabledRules: settings.rules.filter(r => r.enabled).map(r => `${r.id}(${r.type})`)
+      });
+    }
+    
+    if (!settings.enabledGlobally) {
+      if (this.DEBUG_SCRUBBER) console.log('Scrubbing disabled globally');
+      return {
+        original: text,
+        sanitised: text,
+        spans: []
+      };
+    }
+
+    // Phase 1: Collect matches for all enabled rules
+    const matches = this.collectMatches(text, settings);
+    
+    // Phase 2: Resolve overlaps deterministically
+    const resolvedSpans = this.resolveOverlaps(matches, settings);
+    
+    // Phase 3: Assign tokens with per-type numbering
+    const tokenisedSpans = this.assignTokens(resolvedSpans);
+    
+    // Phase 4: Apply replacements from end to start
+    const { sanitised, spans } = this.applyReplacements(text, tokenisedSpans, settings);
+
+    if (this.DEBUG_SCRUBBER) {
+      console.log('\n=== FINAL RESULT ===');
+      console.log('Sanitised text:', `"${sanitised}"`);
+      console.log('Spans:', spans.map(s => ({
+        type: s.type,
+        token: s.token,
+        start: s.start,
+        end: s.end,
+        rawMatch: s.rawMatch,
+        normalizedKey: s.normalizedKey
+      })));
+      console.log('=== SCRUBBER DEBUG END ===\n');
+    }
+
+    return {
+      original: text,
+      sanitised,
+      spans
+    };
+  }
+
+  /**
+   * Collect all regex matches with their rules
+   */
+  private collectMatches(text: string, settings: PrivacySettings): Match[] {
+    const matches: Match[] = [];
+
+    if (this.DEBUG_SCRUBBER) {
+      console.log('\n--- PHASE 1: COLLECTING MATCHES ---');
+    }
+
+    for (const rule of settings.rules.filter(r => r.enabled)) {
+      // Skip rule if its category is disabled
+      if (rule.category && !settings.categories[rule.category]) {
+        if (this.DEBUG_SCRUBBER) console.log(`Skipping rule ${rule.id} - category ${rule.category} disabled`);
+        continue;
+      }
+
+      try {
+        const regex = new RegExp(rule.pattern, rule.caseInsensitive ? 'gi' : 'g');
+        let match;
+
+        while ((match = regex.exec(text)) !== null) {
+          const matchedText = match[0];
+          
+          if (this.DEBUG_SCRUBBER) {
+            console.log(`CANDIDATE MATCH: rule=${rule.id}(${rule.type}) priority=${rule.priority} start=${match.index} end=${match.index + matchedText.length} text="${matchedText}"`);
+          }
+          
+          // Additional filtering for NAME type
+          if (rule.type === 'NAME') {
+            if (!this.isValidName(matchedText)) {
+              if (this.DEBUG_SCRUBBER) console.log(`  -> REJECTED: invalid name pattern`);
+              continue;
+            }
+          }
+          
+          // Check allowlist (case-insensitive)
+          if (this.isAllowlisted(matchedText, settings.allowlist)) {
+            if (this.DEBUG_SCRUBBER) console.log(`  -> REJECTED: allowlisted`);
+            continue;
+          }
+
+          // Ensure boundary safety - don't match substrings inside larger words
+          if (!this.isBoundarySafe(match.index, matchedText, text)) {
+            if (this.DEBUG_SCRUBBER) console.log(`  -> REJECTED: boundary check failed`);
+            continue;
+          }
+
+          if (this.DEBUG_SCRUBBER) console.log(`  -> ACCEPTED`);
+
+          matches.push({
+            start: match.index,
+            end: match.index + matchedText.length,
+            text: matchedText,
+            rule
+          });
+        }
+      } catch (error) {
+        console.error(`Error processing rule ${rule.id}:`, error);
+      }
+    }
+
+    if (this.DEBUG_SCRUBBER) {
+      console.log(`Total matches collected: ${matches.length}`);
+    }
+
+    return matches;
+  }
+
+  /**
+   * Resolve overlaps deterministically
+   */
+  private resolveOverlaps(matches: Match[], settings: PrivacySettings): RedactionSpan[] {
+    if (this.DEBUG_SCRUBBER) {
+      console.log('\n--- PHASE 2: RESOLVING OVERLAPS ---');
+    }
+
+    // Sort by priority (highest first), then by start position, then by length (longest first)
+    matches.sort((a, b) => {
+      if (a.rule.priority !== b.rule.priority) {
+        return b.rule.priority - a.rule.priority; // Higher priority first
+      }
+      if (a.start !== b.start) {
+        return a.start - b.start; // Earlier start first
+      }
+      return b.end - a.end; // Longer span first (covers more)
+    });
+
+    if (this.DEBUG_SCRUBBER) {
+      console.log('Matches sorted by priority:');
+      matches.forEach((m, i) => {
+        console.log(`  ${i}: ${m.rule.id}(${m.rule.type}) priority=${m.rule.priority} start=${m.start} end=${m.end} text="${m.text}"`);
+      });
+    }
+
+    const resolved: RedactionSpan[] = [];
+
+    for (const match of matches) {
+      // Check if this match overlaps with any already resolved span
+      const hasOverlap = resolved.some(span => 
+        !(match.end <= span.start || match.start >= span.end)
+      );
+
+      if (this.DEBUG_SCRUBBER) {
+        const overlapReason = hasOverlap ? 'OVERLAPS with existing span' : 'NO overlap - keeping';
+        console.log(`Processing: ${match.rule.id}(${match.rule.type}) "${match.text}" -> ${overlapReason}`);
+      }
+
+      if (!hasOverlap) {
+        const normalizedKey = this.normalizeValue(match.text, match.rule.type);
+        
+        resolved.push({
+          start: match.start,
+          end: match.end,
+          ruleId: match.rule.id,
+          type: match.rule.type,
+          token: '', // Will be filled in by assignTokens
+          rawMatch: match.text,
+          normalizedKey,
+          matchedText: settings.includeMatchedTextInAudit ? match.text : undefined
+        });
+      }
+    }
+
+    // Sort spans by start position for consistent token assignment
+    const sortedResolved = resolved.sort((a, b) => a.start - b.start);
+    
+    if (this.DEBUG_SCRUBBER) {
+      console.log(`Spans after overlap resolution: ${sortedResolved.length}`);
+      sortedResolved.forEach((s, i) => {
+        console.log(`  ${i}: ${s.ruleId}(${s.type}) start=${s.start} end=${s.end} text="${s.rawMatch}"`);
+      });
+    }
+
+    return sortedResolved;
+  }
+
+  /**
+   * Assign tokens with per-type numbering for distinct values
+   */
+  private assignTokens(spans: RedactionSpan[]): RedactionSpan[] {
+    if (this.DEBUG_SCRUBBER) {
+      console.log('\n--- PHASE 3: ASSIGNING TOKENS ---');
+    }
+
+    // Per-type maps to track distinct values and their assigned numbers
+    const typeCounters = new Map<PrivacyType, number>();
+    const typeValueMaps = new Map<PrivacyType, Map<string, number>>();
+
+    const result: RedactionSpan[] = [];
+
+    // Process spans in left-to-right order for deterministic numbering
+    const sortedSpans = [...spans].sort((a, b) => a.start - b.start);
+
+    for (const span of sortedSpans) {
+      const type = span.type;
+      
+      // Initialize counter and map for this type if needed
+      if (!typeCounters.has(type)) {
+        typeCounters.set(type, 0);
+        typeValueMaps.set(type, new Map());
+      }
+
+      const valueMap = typeValueMaps.get(type)!;
+      let counter = typeCounters.get(type)!;
+
+      // Check if we've seen this normalized value before
+      let tokenNumber: number;
+      if (valueMap.has(span.normalizedKey)) {
+        tokenNumber = valueMap.get(span.normalizedKey)!;
+        if (this.DEBUG_SCRUBBER) {
+          console.log(`${type}: "${span.rawMatch}" -> reusing token ${tokenNumber} (normalized: "${span.normalizedKey}")`);
+        }
+      } else {
+        // Assign new number for this distinct value
+        tokenNumber = ++counter;
+        valueMap.set(span.normalizedKey, tokenNumber);
+        typeCounters.set(type, counter);
+        if (this.DEBUG_SCRUBBER) {
+          console.log(`${type}: "${span.rawMatch}" -> new token ${tokenNumber} (normalized: "${span.normalizedKey}")`);
+        }
+      }
+
+      // Create token string
+      const token = `[${type}_${tokenNumber}]`;
+
+      result.push({
+        ...span,
+        token
+      });
+    }
+
+    if (this.DEBUG_SCRUBBER) {
+      console.log(`Tokens assigned: ${result.length}`);
+      result.forEach((s, i) => {
+        console.log(`  ${i}: ${s.type} "${s.rawMatch}" -> ${s.token}`);
+      });
+    }
+
+    return result;
+  }
+
+  /**
+   * Apply replacements from end to start to preserve indices
+   */
+  private applyReplacements(
+    text: string, 
+    spans: RedactionSpan[], 
+    settings: PrivacySettings
+  ): { sanitised: string; spans: RedactionSpan[] } {
+    if (this.DEBUG_SCRUBBER) {
+      console.log('\n--- PHASE 4: APPLYING REPLACEMENTS ---');
+    }
+
+    if (spans.length === 0) {
+      if (this.DEBUG_SCRUBBER) console.log('No spans to replace');
+      return { sanitised: text, spans: [] };
+    }
+
+    let result = text;
+    
+    // Apply replacements from end to start to preserve indices
+    const sortedSpans = [...spans].sort((a, b) => b.start - a.start);
+    
+    if (this.DEBUG_SCRUBBER) {
+      console.log('Applying replacements from end to start:');
+    }
+
+    for (const span of sortedSpans) {
+      const before = result.substring(0, span.start);
+      const after = result.substring(span.end);
+      const originalText = result.substring(span.start, span.end);
+      
+      if (this.DEBUG_SCRUBBER) {
+        console.log(`  Replacing "${originalText}" at ${span.start}-${span.end} with "${span.token}"`);
+      }
+      
+      result = before + span.token + after;
+    }
+
+    if (this.DEBUG_SCRUBBER) {
+      console.log(`Final result: "${result}"`);
+    }
+
+    return { sanitised: result, spans };
+  }
+
+  /**
+   * Normalize matched text for grouping distinct values
+   */
+  private normalizeValue(text: string, type: PrivacyType): string {
+    let normalized = text.trim();
+    
+    // Collapse internal whitespace to single space
+    normalized = normalized.replace(/\s+/g, ' ');
+
+    // Type-specific normalization
+    switch (type) {
+      case 'EMAIL':
+      case 'USERNAME':
+      case 'HOSTNAME':
+        normalized = normalized.toLowerCase();
+        break;
+      
+      case 'PHONE':
+        // Remove spaces, dashes, parentheses but preserve leading +
+        normalized = normalized.replace(/[\s\-\(\)]/g, '');
+        // Keep leading + if present, remove any other +
+        if (normalized.startsWith('+')) {
+          normalized = '+' + normalized.substring(1).replace(/\+/g, '');
+        } else {
+          normalized = normalized.replace(/\+/g, '');
+        }
+        break;
+      
+      case 'NAME':
+      case 'ADDRESS':
+        // Case-insensitive grouping for names/addresses
+        normalized = normalized.toLowerCase();
+        break;
+      
+      default:
+        // For API keys, tokens, etc. - keep as-is for exact matching
+        break;
+    }
+
+    return normalized;
+  }
+
+  /**
+   * Conservative name validation to prevent false positives
+   */
+  private isValidName(text: string): boolean {
+    // Must match at least 2 tokens (first name + last name)
+    const tokens = text.trim().split(/\s+/);
+    if (tokens.length < 2) {
+      if (this.DEBUG_SCRUBBER) console.log(`    Name validation failed: only ${tokens.length} token(s)`);
+      return false;
+    }
+
+    // Check if first token is a stopword
+    const stopwords = [
+      "Contact","Call","Email","Phone","Text","Message","Reach","Meet","Hi","Hello","My","I","Me","At","On","In","Is","Am",
+      "Dear","From","To","Subject","Regarding","About","Please","Thank","Thanks","Regards","Best","Sincerely","Yours"
+    ];
+    
+    const firstToken = tokens[0].toLowerCase();
+    if (stopwords.includes(firstToken)) {
+      if (this.DEBUG_SCRUBBER) console.log(`    Name validation failed: first token "${firstToken}" is a stopword`);
+      return false;
+    }
+
+    // All tokens must be title-case (not all-caps, not lowercase)
+    for (const token of tokens) {
+      const cleanToken = token.replace(/[\'\-]/g, ''); // Remove apostrophes and hyphens for checking
+      if (cleanToken.length === 0) continue;
+      
+      // Must start with uppercase and have at least one lowercase letter
+      if (!/^[A-Z][a-z]/.test(cleanToken)) {
+        if (this.DEBUG_SCRUBBER) console.log(`    Name validation failed: token "${token}" is not title-case`);
+        return false;
+      }
+    }
+
+    // Must not contain digits
+    if (/\d/.test(text)) {
+      if (this.DEBUG_SCRUBBER) console.log(`    Name validation failed: contains digits`);
+      return false;
+    }
+
+    // Must not be too short (each token at least 2 chars after cleaning)
+    for (const token of tokens) {
+      const cleanToken = token.replace(/[\'\-]/g, '');
+      if (cleanToken.length < 2) {
+        if (this.DEBUG_SCRUBBER) console.log(`    Name validation failed: token "${token}" too short`);
+        return false;
+      }
+    }
+
+    if (this.DEBUG_SCRUBBER) console.log(`    Name validation passed: ${tokens.length} tokens, title-case, no stopwords`);
+    return true;
+  }
+
+  /**
+   * Check if text is allowlisted
+   */
+  private isAllowlisted(text: string, allowlist: string[]): boolean {
+    const normalized = text.toLowerCase().trim();
+    return allowlist.some(entry => entry === normalized);
+  }
+
+  /**
+   * Check if match is at word boundaries
+   */
+  private isBoundarySafe(start: number, matchedText: string, fullText: string): boolean {
+    const before = start > 0 ? fullText[start - 1] : '';
+    const after = start + matchedText.length < fullText.length ? fullText[start + matchedText.length] : '';
+    
+    const wordChars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_';
+    
+    // Safe if both sides are not word characters (we're at boundaries)
+    return (!wordChars.includes(before) || before === '') && 
+           (!wordChars.includes(after) || after === '');
+  }
+
+  /**
+   * Check if scrubbing is enabled globally
+   */
+  isEnabled(): boolean {
+    return this.storage.getSettings().enabledGlobally;
+  }
+
+  /**
+   * Get current privacy settings
+   */
+  getSettings(): PrivacySettings {
+    return this.storage.getSettings();
+  }
+
+  /**
+   * Update privacy settings
+   */
+  async updateSettings(updates: Partial<PrivacySettings>): Promise<void> {
+    await this.storage.updateSettings(updates);
+  }
+
+  /**
+   * Add entry to allowlist
+   */
+  async addToAllowlist(entry: string): Promise<void> {
+    await this.storage.addToAllowlist(entry);
+  }
+
+  /**
+   * Remove entry from allowlist
+   */
+  async removeFromAllowlist(entry: string): Promise<void> {
+    await this.storage.removeFromAllowlist(entry);
+  }
+
+  /**
+   * Test a specific rule against text
+   */
+  testRule(rule: PrivacyRule, text: string): Match[] {
+    try {
+      const regex = new RegExp(rule.pattern, rule.caseInsensitive ? 'gi' : 'g');
+      const matches: Match[] = [];
+      let match;
+
+      while ((match = regex.exec(text)) !== null) {
+        const matchedText = match[0];
+        matches.push({
+          start: match.index,
+          end: match.index + matchedText.length,
+          text: matchedText,
+          rule
+        });
+      }
+
+      return matches;
+    } catch (error) {
+      console.error(`Error testing rule ${rule.id}:`, error);
+      return [];
+    }
+  }
+}
+
+// Export singleton instance
+export const privacyScrubber = new PrivacyScrubber();

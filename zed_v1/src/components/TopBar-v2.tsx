@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { ModelProvider } from '../types';
 import { ApiKeysManager } from '../services/api-keys-v2';
 import { ApiKeysModal } from './ApiKeysModal';
+import { PrivacySettingsModal } from './privacy/PrivacySettingsModal';
+import { PrivacyStorageManager } from '../privacy/storage';
 
 export const TopBarV2: React.FC = () => {
   const [selectedProvider, setSelectedProvider] = useState<ModelProvider>('openai');
@@ -11,6 +13,7 @@ export const TopBarV2: React.FC = () => {
     google: false,
   });
   const [isApiKeysModalOpen, setIsApiKeysModalOpen] = useState(false);
+  const [isPrivacyModalOpen, setIsPrivacyModalOpen] = useState(false);
 
   useEffect(() => {
     // Update configuration status when modal closes
@@ -27,7 +30,16 @@ export const TopBarV2: React.FC = () => {
 
     window.addEventListener('storage', handleStorageChange);
     return () => window.removeEventListener('storage', handleStorageChange);
-  }, [isApiKeysModalOpen]);
+  }, [isApiKeysModalOpen, isPrivacyModalOpen]);
+
+  const getPrivacyStatus = () => {
+    const storage = PrivacyStorageManager.getInstance();
+    const settings = storage.getSettings();
+    return {
+      enabled: settings.enabledGlobally,
+      text: settings.enabledGlobally ? 'On' : 'Off'
+    };
+  };
 
   const getProviderDisplayName = (provider: ModelProvider): string => {
     switch (provider) {
@@ -79,11 +91,21 @@ export const TopBarV2: React.FC = () => {
             </span>
           </div>
           
-          {/* Privacy Toggle Placeholder */}
+          {/* Privacy Toggle */}
           <div className="flex items-center space-x-2">
             <label className="text-sm text-slate-500">Privacy:</label>
-            <button className="px-3 py-1 text-sm bg-slate-100 border border-gray-300 rounded-md text-slate-500">
-              Off
+            <button 
+              onClick={() => setIsPrivacyModalOpen(true)}
+              className={`flex items-center space-x-2 px-3 py-1 text-sm rounded-md transition-colors ${
+                getPrivacyStatus().enabled 
+                  ? 'bg-green-50 border-green-200 text-green-600 hover:bg-green-100' 
+                  : 'bg-slate-100 border-slate-300 text-slate-500 hover:bg-slate-200'
+              }`}
+            >
+              <div className={`w-3 h-3 rounded-full mr-2 ${
+                getPrivacyStatus().enabled ? 'bg-green-500' : 'bg-slate-400'
+              }`}></div>
+              <span>{getPrivacyStatus().text}</span>
             </button>
           </div>
           
@@ -112,6 +134,12 @@ export const TopBarV2: React.FC = () => {
       <ApiKeysModal 
         isOpen={isApiKeysModalOpen}
         onClose={() => setIsApiKeysModalOpen(false)}
+      />
+      
+      {/* Privacy Settings Modal */}
+      <PrivacySettingsModal 
+        isOpen={isPrivacyModalOpen}
+        onClose={() => setIsPrivacyModalOpen(false)}
       />
     </>
   );

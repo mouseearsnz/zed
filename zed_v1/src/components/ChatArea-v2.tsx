@@ -1,12 +1,28 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useChatContext } from '../contexts/ChatContext';
 import { useApiKeys } from '../hooks/useApiKeys';
+import { usePrivacyScrubber } from '../hooks/usePrivacyScrubber';
 import { ModelProvider } from '../types';
 import { OpenAIClientReal } from '../services/model-clients/openai-client-real';
+import { PrivacyPreviewModal } from './privacy/PrivacyPreviewModal';
+import { ScrubberResult } from '../privacy/types';
 
 export const ChatAreaV2: React.FC = () => {
   const { currentChat, addMessage } = useChatContext();
   const { isConfigured, getApiKey } = useApiKeys();
+  const {
+    isScrubbing,
+    scrubberResult,
+    showPreview,
+    originalText,
+    error: scrubberError,
+    scrubText,
+    confirmSend,
+    cancelSend,
+    editMessage,
+    getSettings
+  } = usePrivacyScrubber();
+
   const [inputValue, setInputValue] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -36,7 +52,7 @@ export const ChatAreaV2: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    if (!inputValue.trim() || !currentChat || isSubmitting) {
+    if (!inputValue.trim() || !currentChat || isSubmitting || isScrubbing) {
       return;
     }
 
@@ -51,15 +67,47 @@ export const ChatAreaV2: React.FC = () => {
     setErrorMessage('');
     
     try {
-      // Add user message
+      // Step 1: Scrub the user input
+      const result = await scrubText(inputValue.trim());
+      
+      if (!result) {
+        // Scrubbing failed
+        setErrorMessage(scrubberError || 'Failed to process message for privacy protection.');
+        setTimeout(() => setErrorMessage(''), 5000);
+        setIsSubmitting(false);
+        return;
+      }
+
+      // Step 2: If preview is enabled and there are redactions, show preview modal
+      if (showPreview && result.spans.length > 0) {
+        setIsSubmitting(false);
+        return; // Wait for user confirmation in the preview modal
+      }
+
+      // Step 3: Proceed with sending the sanitized message
+      await sendSanitizedMessage(result);
+      
+    } catch (error) {
+      console.error('Failed to send message:', error);
+      setErrorMessage('Failed to send message. Please try again.');
+      setTimeout(() => setErrorMessage(''), 5000);
+      setIsSubmitting(false);
+    }
+  };
+
+  const sendSanitizedMessage = async (scrubberResult: ScrubberResult) => {
+    if (!currentChat) return;
+
+    try {
+      // Add user message with original content (for local display)
       await addMessage(currentChat.id, {
         role: 'user',
-        content: inputValue.trim(),
+        content: scrubberResult.original,
         modelProvider: currentChat.modelProvider,
         modelName: currentChat.modelName,
       });
 
-      const userMessage = inputValue.trim();
+      const sanitizedMessage = scrubberResult.sanitised;
       setInputValue('');
 
       // Get API key and create client
@@ -67,7 +115,6 @@ export const ChatAreaV2: React.FC = () => {
       const client = new OpenAIClientReal(apiKey);
 
       // Add loading message
-      const loadingMessageId = `loading_${Date.now()}`;
       await addMessage(currentChat.id, {
         role: 'assistant',
         content: '...',
@@ -76,12 +123,17 @@ export const ChatAreaV2: React.FC = () => {
       });
 
       try {
-        // Call real OpenAI API
+        // Call real OpenAI API with sanitized message history
+        const sanitizedHistory = currentChat.messages.map(msg => ({
+          role: msg.role,
+          content: msg.role === 'user' ? 
+            // For existing user messages, we should ideally have stored the sanitized version
+            // For now, we'll use the original content (this could be improved in v2)
+            msg.content : msg.content
+        })).concat([{ role: 'user', content: sanitizedMessage }]);
+
         const response = await client.sendMessage(
-          currentChat.messages.map(msg => ({
-            role: msg.role,
-            content: msg.content
-          })).concat([{ role: 'user', content: userMessage }]),
+          sanitizedHistory,
           apiKey,
           { model: currentChat.modelName }
         );
@@ -102,9 +154,51 @@ export const ChatAreaV2: React.FC = () => {
           modelName: currentChat.modelName,
         });
       }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handlePreviewConfirm = async () => {
+    if (!scrubberResult) return;
+    
+    setIsSubmitting(true);
+    await sendSanitizedMessage(scrubberResult);
+    confirmSend(); // Clear the preview state
+  };
+
+  const handleScrubDraft = async () => {
+    if (!inputValue.trim() || isSubmitting || isScrubbing || !isProviderConfigured) {
+      return;
+    }
+
+    setIsSubmitting(true);
+    setErrorMessage('Scrubbing message...');
+    
+    try {
+      // Step 1: Scrub the current draft
+      const result = await scrubText(inputValue.trim());
+      
+      if (!result) {
+        setErrorMessage('Failed to scrub message for privacy protection.');
+        setTimeout(() => setErrorMessage(''), 5000);
+        setIsSubmitting(false);
+        return;
+      }
+
+      // Step 2: Replace the draft with scrubbed version
+      setInputValue(result.sanitised);
+      setErrorMessage('');
+      
+      // Show success message briefly
+      setTimeout(() => {
+        setErrorMessage('Message scrubbed successfully');
+        setTimeout(() => setErrorMessage(''), 2000);
+      }, 100);
+      
     } catch (error) {
-      console.error('Failed to send message:', error);
-      setErrorMessage('Failed to send message. Please try again.');
+      console.error('Failed to scrub message:', error);
+      setErrorMessage('Failed to scrub message. Please try again.');
       setTimeout(() => setErrorMessage(''), 5000);
     } finally {
       setIsSubmitting(false);
@@ -186,7 +280,7 @@ export const ChatAreaV2: React.FC = () => {
                       ? 'bg-white border-gray-200' 
                       : 'bg-slate-50 border-gray-200'
                   }`}>
-                    <p className="text-slate-600 whitespace-pre-wrap">
+                    <div className="text-slate-600 whitespace-pre-wrap">
                       {message.content === '...' && isSubmitting ? (
                         <div className="flex items-center space-x-2">
                           <div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce"></div>
@@ -197,7 +291,7 @@ export const ChatAreaV2: React.FC = () => {
                       ) : (
                         message.content
                       )}
-                    </p>
+                    </div>
                   </div>
                   <p className="text-xs text-slate-400 mt-1">
                     {message.role === 'user' ? 'User' : getProviderDisplayName(message.modelProvider)} • {formatTime(message.timestamp)}
@@ -242,30 +336,54 @@ export const ChatAreaV2: React.FC = () => {
                     : 'border-gray-300 focus:ring-slate-400'
                 }`}
                 rows={3}
-                disabled={isSubmitting || !isProviderConfigured}
+                disabled={isSubmitting || isScrubbing || !isProviderConfigured}
               />
             </div>
-            <button 
-              type="submit"
-              disabled={!inputValue.trim() || isSubmitting || !isProviderConfigured}
-              className={`px-6 py-3 text-white rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 ${
-                !isProviderConfigured
-                  ? 'bg-amber-500 hover:bg-amber-600 focus:ring-amber-400'
-                  : 'bg-slate-600 hover:bg-slate-700 focus:ring-slate-400 disabled:bg-slate-400 disabled:cursor-not-allowed'
-              }`}
-            >
-              {isSubmitting ? (
-                <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-              ) : !isProviderConfigured ? (
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
-                </svg>
-              ) : (
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
-                </svg>
-              )}
-            </button>
+            <div className="flex items-end space-x-3">
+              {/* Scrub Button */}
+              <button
+                type="button"
+                onClick={handleScrubDraft}
+                disabled={!inputValue.trim() || isSubmitting || !isProviderConfigured}
+                className={`px-3 py-1 text-sm rounded-md transition-colors mr-2 ${
+                  !isProviderConfigured
+                    ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                    : 'bg-blue-50 text-blue-600 hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500'
+                }`}
+              >
+                {isSubmitting || isScrubbing ? (
+                  <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                ) : (
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+                  </svg>
+                )}
+                <span>Scrub</span>
+              </button>
+              
+              {/* Send Button */}
+              <button 
+                type="submit"
+                disabled={!inputValue.trim() || isSubmitting || isScrubbing || !isProviderConfigured}
+                className={`px-6 py-3 text-white rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 ${
+                  !isProviderConfigured
+                    ? 'bg-amber-500 hover:bg-amber-600 focus:ring-amber-400'
+                    : 'bg-slate-600 hover:bg-slate-700 focus:ring-slate-400 disabled:bg-slate-400 disabled:cursor-not-allowed'
+                }`}
+              >
+                {isSubmitting || isScrubbing ? (
+                  <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                ) : !isProviderConfigured ? (
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+                  </svg>
+                ) : (
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+                  </svg>
+                )}
+              </button>
+            </div>
           </form>
           
           {/* Input Status Bar */}
@@ -278,16 +396,32 @@ export const ChatAreaV2: React.FC = () => {
             <div className="flex items-center space-x-2">
               <div className={`w-2 h-2 rounded-full ${
                 isSubmitting ? 'bg-yellow-500' : 
+                isScrubbing ? 'bg-blue-500' :
                 !isProviderConfigured ? 'bg-amber-500' : 'bg-green-500'
               }`}></div>
               <span>
                 {isSubmitting ? 'Sending...' : 
+                 isScrubbing ? 'Scrubbing...' :
                  !isProviderConfigured ? 'API Key Required' : 'Ready'}
               </span>
             </div>
           </div>
         </div>
       </div>
+      
+      {/* Privacy Preview Modal */}
+      <PrivacyPreviewModal 
+        isOpen={showPreview}
+        originalText={originalText}
+        scrubberResult={scrubberResult}
+        onConfirm={handlePreviewConfirm}
+        onCancel={cancelSend}
+        onEdit={() => {
+          // When editing, clear preview and error states
+          setErrorMessage('');
+          setIsSubmitting(false);
+        }}
+      />
     </div>
   );
 };

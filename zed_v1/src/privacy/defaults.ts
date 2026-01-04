@@ -1,0 +1,312 @@
+import { PrivacySettings, PrivacyRule, PrivacyCategories } from './types';
+
+// 🔴 Tier 1 — Secrets & Credentials (Highest Priority)
+const tier1Rules: PrivacyRule[] = [
+  {
+    id: 'api-key-high-entropy',
+    name: 'API Keys (High Entropy)',
+    description: 'Detects high-entropy API keys and tokens',
+    pattern: '\\b[A-Za-z0-9+/]{32,}={0,2}\\b',
+    type: 'API_KEY',
+    priority: 100,
+    enabled: true,
+    caseInsensitive: false,
+    category: 'apiKeys'
+  },
+  {
+    id: 'openai-api-key',
+    name: 'OpenAI API Keys',
+    description: 'OpenAI API key format',
+    pattern: '\\bsk-[A-Za-z0-9]{48}\\b',
+    type: 'API_KEY',
+    priority: 100,
+    enabled: true,
+    caseInsensitive: false,
+    category: 'apiKeys'
+  },
+  {
+    id: 'anthropic-api-key',
+    name: 'Anthropic API Keys',
+    description: 'Anthropic API key format',
+    pattern: '\\bsk-ant-api[A-Za-z0-9_-]{95}\\b',
+    type: 'API_KEY',
+    priority: 100,
+    enabled: true,
+    caseInsensitive: false,
+    category: 'apiKeys'
+  },
+  {
+    id: 'bearer-token',
+    name: 'Bearer Tokens',
+    description: 'Authorization bearer tokens',
+    pattern: '\\bBearer\\s+[A-Za-z0-9\\-._~+/]+=*\\b',
+    type: 'BEARER_TOKEN',
+    priority: 100,
+    enabled: true,
+    caseInsensitive: false,
+    category: 'authTokens'
+  },
+  {
+    id: 'password-assignment',
+    name: 'Password Assignments',
+    description: 'Password field assignments',
+    pattern: '\\b(?:password|pwd|pass)\\s*[:=]\\s*[^\\s\\\'"]+',
+    type: 'PASSWORD',
+    priority: 100,
+    enabled: true,
+    caseInsensitive: true,
+    category: 'passwords'
+  },
+  {
+    id: 'private-key-pem',
+    name: 'Private Keys (PEM)',
+    description: 'PEM format private keys',
+    pattern: '-----BEGIN\\s+(?:RSA\\s+)?PRIVATE\\s+KEY-----[\\s\\S]*?-----END\\s+(?:RSA\\s+)?PRIVATE\\s+KEY-----',
+    type: 'PRIVATE_KEY',
+    priority: 100,
+    enabled: true,
+    caseInsensitive: false,
+    category: 'privateKeys'
+  },
+  {
+    id: 'ssh-private-key',
+    name: 'SSH Private Keys',
+    description: 'SSH private key format',
+    pattern: '-----BEGIN\\s+OPENSSH\\s+PRIVATE\\s+KEY-----[\\s\\S]*?-----END\\s+OPENSSH\\s+PRIVATE\\s+KEY-----',
+    type: 'SSH_PRIVATE_KEY',
+    priority: 100,
+    enabled: true,
+    caseInsensitive: false,
+    category: 'privateKeys'
+  },
+  {
+    id: 'two-factor-code',
+    name: '2FA Backup Codes',
+    description: 'Two-factor authentication backup codes',
+    pattern: '\\b\\d{4,8}\\s*\\d{4,8}\\s*\\d{4,8}\\s*\\d{4,8}\\b',
+    type: 'TWO_FA_CODE',
+    priority: 100,
+    enabled: true,
+    caseInsensitive: false,
+    category: 'authTokens'
+  }
+];
+
+// 🟠 Tier 2 — Financial & Government Identifiers
+const tier2Rules: PrivacyRule[] = [
+  {
+    id: 'credit-card',
+    name: 'Credit Card Numbers',
+    description: 'Major credit card numbers',
+    pattern: '\\b(?:4[0-9]{12}(?:[0-9]{3})?|5[1-5][0-9]{14}|3[47][0-9]{13}|3[0-9]{13}|6(?:011|5[0-9]{2})[0-9]{12})\\b',
+    type: 'CREDIT_CARD',
+    priority: 80,
+    enabled: true,
+    caseInsensitive: false,
+    category: 'financial'
+  },
+  {
+    id: 'nz-bank-account',
+    name: 'NZ Bank Account Numbers',
+    description: 'New Zealand bank account format',
+    pattern: '\\b\\d{2,3}-\\d{4}-\\d{7,8}-\\d{2,3}\\b',
+    type: 'BANK_ACCOUNT',
+    priority: 80,
+    enabled: true,
+    caseInsensitive: false,
+    category: 'financial'
+  },
+  {
+    id: 'ird-number',
+    name: 'IRD Numbers',
+    description: 'New Zealand IRD tax numbers',
+    pattern: '\\b\\d{2,3}-\\d{3}-\\d{3}\\b',
+    type: 'IRD_NUMBER',
+    priority: 80,
+    enabled: true,
+    caseInsensitive: false,
+    category: 'governmentIds'
+  },
+  {
+    id: 'passport-number',
+    name: 'Passport Numbers',
+    description: 'Passport number formats',
+    pattern: '\\b[A-Za-z]{1,2}\\d{7,9}\\b',
+    type: 'PASSPORT',
+    priority: 80,
+    enabled: true,
+    caseInsensitive: false,
+    category: 'governmentIds'
+  },
+  {
+    id: 'payment-reference',
+    name: 'Payment References',
+    description: 'Structured payment reference numbers',
+    pattern: '\\b(?:REF|PAY|INV)\\s*[:#]?\\s*\\d{6,}\\b',
+    type: 'PAYMENT_REF',
+    priority: 80,
+    enabled: true,
+    caseInsensitive: true,
+    category: 'financial'
+  }
+];
+
+// 🟡 Tier 3 — Network, Device & System Identifiers
+const tier3Rules: PrivacyRule[] = [
+  {
+    id: 'ipv4-address',
+    name: 'IPv4 Addresses',
+    description: 'IPv4 address format',
+    pattern: '\\b(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\b',
+    type: 'IP_ADDRESS',
+    priority: 60,
+    enabled: true,
+    caseInsensitive: false,
+    category: 'network'
+  },
+  {
+    id: 'ipv6-address',
+    name: 'IPv6 Addresses',
+    description: 'IPv6 address format',
+    pattern: '\\b(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}\\b',
+    type: 'IP_ADDRESS',
+    priority: 60,
+    enabled: true,
+    caseInsensitive: false,
+    category: 'network'
+  },
+  {
+    id: 'mac-address',
+    name: 'MAC Addresses',
+    description: 'MAC address format',
+    pattern: '\\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\\b',
+    type: 'MAC_ADDRESS',
+    priority: 60,
+    enabled: true,
+    caseInsensitive: false,
+    category: 'device'
+  },
+  {
+    id: 'internal-hostname',
+    name: 'Internal Hostnames',
+    description: 'Internal network hostnames',
+    pattern: '\\b[a-zA-Z0-9-]+(?:\\.(?:internal|corp|ac\\.nz|govt\\.nz|local|lan))\\b',
+    type: 'HOSTNAME',
+    priority: 60,
+    enabled: true,
+    caseInsensitive: true,
+    category: 'hostnames'
+  },
+  {
+    id: 'file-path-username',
+    name: 'File Paths with Usernames',
+    description: 'File paths containing usernames',
+    pattern: '(?:/home/[^/\\s]+|C:\\\\Users\\\\[^\\\\\\s]+)(?:/|\\\\)[^\\s]*',
+    type: 'FILE_PATH',
+    priority: 60,
+    enabled: true,
+    caseInsensitive: false,
+    category: 'filePaths'
+  }
+];
+
+// 🟢 Tier 4 — Contact & Identity Information
+const tier4Rules: PrivacyRule[] = [
+  {
+    id: 'personal-name',
+    name: 'Personal Names',
+    description: 'Conservative personal name patterns (first name + last name)',
+    pattern: '\\b(?:[A-Z][a-z]+|Mc[A-Z][a-z]+|Mac[A-Z][a-z]+|O[\\\'\\u2019][A-Z][a-z]+|[A-Z][a-z]+(?:[\\\'\\-][A-Z][a-z]+)?)\\s+(?:[A-Z][a-z]+|Mc[A-Z][a-z]+|Mac[A-Z][a-z]+|O[\\\'\\u2019][A-Z][a-z]+|[A-Z][a-z]+(?:[\\\'\\-][A-Z][a-z]+)?)\\b',
+    type: 'NAME',
+    priority: 30,
+    enabled: true,
+    caseInsensitive: false,  // Must be case-sensitive to avoid matching lowercase words
+    category: 'name'
+  },
+  {
+    id: 'email-address',
+    name: 'Email Addresses',
+    description: 'Email address format',
+    pattern: '\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b',
+    type: 'EMAIL',
+    priority: 40,
+    enabled: true,
+    caseInsensitive: true,
+    category: 'email'
+  },
+  {
+    id: 'nz-phone-number',
+    name: 'NZ Phone Numbers',
+    description: 'New Zealand phone number formats',
+    pattern: '\\b(?:\\+64|0)(?:[2-9]\\d{1,3})?[ -]?\\d{3,4}[ -]?\\d{3,4}\\b',
+    type: 'PHONE',
+    priority: 40,
+    enabled: true,
+    caseInsensitive: false,
+    category: 'phone'
+  },
+  {
+    id: 'us-phone-number',
+    name: 'US Phone Numbers',
+    description: 'US phone number formats',
+    pattern: '\\b(?:\\+1\\s*)?(?:\\(?\\d{3}\\)?[ -]?|\\d{3}[ -]?)\\d{3}[ -]?\\d{4}\\b',
+    type: 'PHONE',
+    priority: 40,
+    enabled: true,
+    caseInsensitive: false,
+    category: 'phone'
+  },
+  {
+    id: 'student-id',
+    name: 'Student/Staff ID Numbers',
+    description: 'Student or staff ID formats',
+    pattern: '\\b(?:STUDENT|STAFF|ID)\\s*[:#]?\\s*[A-Za-z0-9]{4,12}\\b',
+    type: 'ID_NUMBER',
+    priority: 40,
+    enabled: true,
+    caseInsensitive: true,
+    category: 'governmentIds'
+  },
+  {
+    id: 'username-handle',
+    name: 'Usernames/Handles',
+    description: 'Common username patterns',
+    pattern: '\\b@[A-Za-z0-9_]{3,20}\\b',
+    type: 'USERNAME',
+    priority: 40,
+    enabled: true,
+    caseInsensitive: false,
+    category: 'usernames'
+  }
+];
+
+// Combine all rules with proper priority ordering
+const allRules = [...tier1Rules, ...tier2Rules, ...tier3Rules, ...tier4Rules];
+
+export const DEFAULT_PRIVACY_SETTINGS: PrivacySettings = {
+  enabledGlobally: true,
+  previewBeforeSend: true,
+  allowlist: [],
+  includeMatchedTextInAudit: false,
+  rules: allRules,
+  categories: {
+    name: true,            // Personal names (user-defined rules only)
+    email: true,          // Email addresses
+    phone: true,          // Phone numbers
+    address: true,         // Physical addresses (user-defined rules only)
+    apiKeys: true,         // API keys and tokens
+    authTokens: true,      // Bearer tokens, JWT tokens
+    passwords: true,        // Password assignments
+    privateKeys: true,      // PEM/SSH private keys
+    financial: false,       // Credit cards, bank accounts, payment refs
+    governmentIds: false,    // Passports, IRD numbers, government IDs
+    network: false,         // IP addresses, MAC addresses
+    device: false,          // Device identifiers
+    hostnames: false,       // Internal domains and hostnames
+    filePaths: false,      // File paths with usernames
+    usernames: false,       // Social media handles, usernames
+    locations: false,        // GPS coordinates, what3words
+  }
+};
+
+export const PRIVACY_STORAGE_KEY = 'zed_privacy_settings';
