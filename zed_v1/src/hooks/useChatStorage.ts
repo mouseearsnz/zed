@@ -29,21 +29,6 @@ export function useChatStorage(): ChatStorageState & ChatStorageActions {
     searchQuery: '',
   });
 
-  // Load initial chat history
-  useEffect(() => {
-    loadChats();
-  }, []);
-
-  const loadChats = async () => {
-    try {
-      const chats = await BrowserStorage.getAllChatHistories();
-      setState(prev => ({ ...prev, chats, isLoading: false }));
-    } catch (error) {
-      console.error('Failed to load chats:', error);
-      setState(prev => ({ ...prev, isLoading: false }));
-    }
-  };
-
   const createNewChat = useCallback((modelProvider: ModelProvider, modelName: string): ChatHistory => {
     const newChat: ChatHistory = {
       id: `chat_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
@@ -67,16 +52,26 @@ export function useChatStorage(): ChatStorageState & ChatStorageActions {
     return newChat;
   }, []);
 
+  // Load initial chat history
+  useEffect(() => {
+    loadChats();
+  }, []);
+
+  const loadChats = async () => {
+    try {
+      const chats = await BrowserStorage.getAllChatHistories();
+      setState(prev => ({ ...prev, chats, isLoading: false }));
+    } catch (error) {
+      console.error('Failed to load chats:', error);
+      setState(prev => ({ ...prev, isLoading: false }));
+    }
+  };
+
   const selectChat = useCallback(async (chatId: string) => {
-    console.log('selectChat called with ID:', chatId);
     try {
       const chat = await BrowserStorage.getChatHistory(chatId);
-      console.log('Retrieved chat from storage:', chat);
       if (chat) {
-        console.log('Setting current chat to:', chat);
         setState(prev => ({ ...prev, currentChat: chat }));
-      } else {
-        console.log('Chat not found in storage');
       }
     } catch (error) {
       console.error('Failed to load chat:', error);
@@ -114,24 +109,18 @@ export function useChatStorage(): ChatStorageState & ChatStorageActions {
         ? { ...prev.currentChat, messages: [...prev.currentChat.messages, message], updatedAt: new Date() }
         : prev.currentChat;
 
+      // Save to storage asynchronously
+      const chatToSave = updatedCurrentChat || updatedChats.find(c => c.id === chatId);
+      if (chatToSave) {
+        BrowserStorage.saveChatHistory(chatToSave).catch(console.error);
+      }
+
       return {
         ...prev,
         chats: updatedChats,
         currentChat: updatedCurrentChat,
       };
     });
-
-    // Save to storage
-    try {
-      const chat = await BrowserStorage.getChatHistory(chatId);
-      if (chat) {
-        chat.messages.push(message);
-        chat.updatedAt = new Date();
-        await BrowserStorage.saveChatHistory(chat);
-      }
-    } catch (error) {
-      console.error('Failed to save message:', error);
-    }
   }, []);
 
   const updateChatTitle = useCallback(async (chatId: string, title: string) => {

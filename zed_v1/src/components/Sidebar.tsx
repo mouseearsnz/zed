@@ -30,15 +30,10 @@ export const Sidebar: React.FC = () => {
   };
 
   const handleNewChat = () => {
-    console.log('New chat button clicked!');
     try {
-      console.log('About to call createNewChat...');
       // Default to OpenAI for new chats (can be made configurable)
       const newChat = createNewChat('openai', 'gpt-3.5-turbo');
-      console.log('New chat created:', newChat);
-      console.log('About to call selectChat...');
       selectChat(newChat.id);
-      console.log('selectChat called');
     } catch (error) {
       console.error('Error creating new chat:', error);
       alert('Error: ' + (error as Error).message);
@@ -46,7 +41,6 @@ export const Sidebar: React.FC = () => {
   };
 
   const handleSelectChat = (chatId: string) => {
-    console.log('Selecting chat:', chatId);
     selectChat(chatId);
     clearSearch();
     setSearchInput('');
@@ -112,13 +106,14 @@ export const Sidebar: React.FC = () => {
           <h2 className="text-lg font-medium text-slate-600">Chat History</h2>
           <button 
             onClick={handleNewChat}
-            className="p-2 text-slate-500 hover:text-slate-600 hover:bg-slate-100 rounded-md transition-colors"
+            className="flex items-center space-x-2 px-3 py-2 bg-slate-600 text-white text-sm rounded-md hover:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-500 focus:border-slate-500 transition-colors"
             title="New chat"
             type="button"
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
             </svg>
+            <span className="font-medium">New Chat</span>
           </button>
         </div>
         

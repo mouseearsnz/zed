@@ -7,6 +7,10 @@ export interface ChatMessage {
   timestamp: Date;
   modelProvider: ModelProvider;
   modelName: string;
+  // Privacy metadata
+  originalContent?: string; // Original content before scrubbing (only for user messages)
+  hasRedactions?: boolean; // Whether this message was scrubbed
+  redactionSpans?: import('../privacy/types').RedactionSpan[]; // Details of what was redacted
 }
 
 export interface ChatHistory {

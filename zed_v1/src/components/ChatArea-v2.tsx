@@ -5,10 +5,11 @@ import { usePrivacyScrubber } from '../hooks/usePrivacyScrubber';
 import { ModelProvider } from '../types';
 import { OpenAIClientReal } from '../services/model-clients/openai-client-real';
 import { PrivacyPreviewModal } from './privacy/PrivacyPreviewModal';
+import { MessageContextButton } from './privacy/MessageContextButton';
 import { ScrubberResult } from '../privacy/types';
 
 export const ChatAreaV2: React.FC = () => {
-  const { currentChat, addMessage } = useChatContext();
+  const { currentChat, addMessage, createNewChat, selectChat } = useChatContext();
   const { isConfigured, getApiKey } = useApiKeys();
   const {
     isScrubbing,
@@ -19,8 +20,7 @@ export const ChatAreaV2: React.FC = () => {
     scrubText,
     confirmSend,
     cancelSend,
-    editMessage,
-    getSettings
+    editMessage
   } = usePrivacyScrubber();
 
   const [inputValue, setInputValue] = useState('');
@@ -32,6 +32,14 @@ export const ChatAreaV2: React.FC = () => {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [currentChat?.messages]);
+
+  // Auto-create new chat if none exists
+  useEffect(() => {
+    if (!currentChat) {
+      const newChat = createNewChat('openai', 'gpt-3.5-turbo');
+      selectChat(newChat.id);
+    }
+  }, [currentChat, createNewChat, selectChat]);
 
   const getProviderDisplayName = (provider: ModelProvider): string => {
     switch (provider) {
@@ -85,6 +93,13 @@ export const ChatAreaV2: React.FC = () => {
       }
 
       // Step 3: Proceed with sending the sanitized message
+      console.log('=== SEND MESSAGE (NO PREVIEW) ===');
+      console.log('Original text:', result.original);
+      console.log('Sanitized text:', result.sanitised);
+      console.log('Redactions:', result.spans);
+      console.log('Number of redactions:', result.spans.length);
+      console.log('==================================');
+      
       await sendSanitizedMessage(result);
       
     } catch (error) {
@@ -99,12 +114,16 @@ export const ChatAreaV2: React.FC = () => {
     if (!currentChat) return;
 
     try {
-      // Add user message with original content (for local display)
+      // Add user message with sanitized content (for local display and API consistency)
       await addMessage(currentChat.id, {
         role: 'user',
-        content: scrubberResult.original,
+        content: scrubberResult.sanitised,
         modelProvider: currentChat.modelProvider,
         modelName: currentChat.modelName,
+        // Privacy metadata
+        originalContent: scrubberResult.original,
+        hasRedactions: scrubberResult.spans.length > 0,
+        redactionSpans: scrubberResult.spans.length > 0 ? scrubberResult.spans : undefined
       });
 
       const sanitizedMessage = scrubberResult.sanitised;
@@ -123,17 +142,14 @@ export const ChatAreaV2: React.FC = () => {
       });
 
       try {
-        // Call real OpenAI API with sanitized message history
-        const sanitizedHistory = currentChat.messages.map(msg => ({
+        // Call real OpenAI API with message history (already sanitized)
+        const messageHistory = currentChat.messages.map(msg => ({
           role: msg.role,
-          content: msg.role === 'user' ? 
-            // For existing user messages, we should ideally have stored the sanitized version
-            // For now, we'll use the original content (this could be improved in v2)
-            msg.content : msg.content
+          content: msg.content
         })).concat([{ role: 'user', content: sanitizedMessage }]);
 
         const response = await client.sendMessage(
-          sanitizedHistory,
+          messageHistory,
           apiKey,
           { model: currentChat.modelName }
         );
@@ -162,9 +178,22 @@ export const ChatAreaV2: React.FC = () => {
   const handlePreviewConfirm = async () => {
     if (!scrubberResult) return;
     
+    // Log for development/testing
+    console.log('=== SEND SANITIZED MESSAGE ===');
+    console.log('Original text:', scrubberResult.original);
+    console.log('Sanitized text:', scrubberResult.sanitised);
+    console.log('Redactions:', scrubberResult.spans);
+    console.log('Number of redactions:', scrubberResult.spans.length);
+    console.log('================================');
+    
+    // Close the modal immediately for snappy UX
+    confirmSend();
+    setErrorMessage('');
+    
+    // Send the message in the background
     setIsSubmitting(true);
     await sendSanitizedMessage(scrubberResult);
-    confirmSend(); // Clear the preview state
+    setIsSubmitting(false);
   };
 
   const handleScrubDraft = async () => {
@@ -293,6 +322,8 @@ export const ChatAreaV2: React.FC = () => {
                       )}
                     </div>
                   </div>
+                  {/* Context button for scrubbed messages */}
+                  <MessageContextButton message={message} />
                   <p className="text-xs text-slate-400 mt-1">
                     {message.role === 'user' ? 'User' : getProviderDisplayName(message.modelProvider)} • {formatTime(message.timestamp)}
                   </p>
@@ -417,7 +448,9 @@ export const ChatAreaV2: React.FC = () => {
         onConfirm={handlePreviewConfirm}
         onCancel={cancelSend}
         onEdit={() => {
-          // When editing, clear preview and error states
+          // When editing, close the modal and restore the original text to input
+          editMessage();
+          setInputValue(originalText);
           setErrorMessage('');
           setIsSubmitting(false);
         }}

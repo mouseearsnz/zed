@@ -65,7 +65,11 @@ export class BrowserStorage {
         updatedAt: new Date(chat.updatedAt),
         messages: chat.messages.map((msg: any) => ({
           ...msg,
-          timestamp: new Date(msg.timestamp)
+          timestamp: new Date(msg.timestamp),
+          // Preserve privacy metadata if present
+          originalContent: msg.originalContent,
+          hasRedactions: msg.hasRedactions,
+          redactionSpans: msg.redactionSpans
         }))
       }));
     } catch (error) {
