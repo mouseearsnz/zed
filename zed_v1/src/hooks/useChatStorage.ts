@@ -28,21 +28,7 @@ export function useChatStorage(): ChatStorageState & ChatStorageActions {
     searchResults: [],
     searchQuery: '',
   });
-
-  // Load initial chat history
-  useEffect(() => {
-    loadChats();
-  }, []);
-
-  const loadChats = async () => {
-    try {
-      const chats = await BrowserStorage.getAllChatHistories();
-      setState(prev => ({ ...prev, chats, isLoading: false }));
-    } catch (error) {
-      console.error('Failed to load chats:', error);
-      setState(prev => ({ ...prev, isLoading: false }));
-    }
-  };
+  const [hasInitialized, setHasInitialized] = useState(false);
 
   const createNewChat = useCallback((modelProvider: ModelProvider, modelName: string): ChatHistory => {
     const newChat: ChatHistory = {
@@ -66,6 +52,43 @@ export function useChatStorage(): ChatStorageState & ChatStorageActions {
 
     return newChat;
   }, []);
+
+  // Load initial chat history and auto-select chat
+  useEffect(() => {
+    loadChatsAndInitialize();
+  }, []);
+
+  const loadChatsAndInitialize = async () => {
+    // Prevent duplicate initialization
+    if (hasInitialized) return;
+    
+    try {
+      const chats = await BrowserStorage.getAllChatHistories();
+      setState(prev => ({ ...prev, chats, isLoading: false }));
+      
+      // Auto-select chat logic
+      if (chats.length > 0) {
+        // Select most recent chat (sorted by updatedAt)
+        const mostRecentChat = chats.sort((a, b) => 
+          new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+        )[0];
+        
+        console.log('Auto-selecting most recent chat:', mostRecentChat.id);
+        setState(prev => ({ ...prev, currentChat: mostRecentChat }));
+      } else {
+        // Create new chat if none exist
+        console.log('No chats found, creating new chat');
+        const newChat = createNewChat('openai', 'gpt-3.5-turbo');
+        setState(prev => ({ ...prev, currentChat: newChat }));
+      }
+      
+      setHasInitialized(true);
+    } catch (error) {
+      console.error('Failed to load chats:', error);
+      setState(prev => ({ ...prev, isLoading: false }));
+      setHasInitialized(true);
+    }
+  };
 
   const selectChat = useCallback(async (chatId: string) => {
     console.log('selectChat called with ID:', chatId);
