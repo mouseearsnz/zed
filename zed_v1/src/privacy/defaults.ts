@@ -213,10 +213,21 @@ const tier3Rules: PrivacyRule[] = [
 // 🟢 Tier 4 — Contact & Identity Information
 const tier4Rules: PrivacyRule[] = [
   {
+    id: 'street-address-nz-basic',
+    name: 'Street Addresses (Basic)',
+    description: 'Common street address formats',
+    pattern: '\\b\\d{1,5}[A-Za-z]?(?:-\\d{1,5}[A-Za-z]?)?\\s+(?:[A-Z][a-z]+(?:\\s[A-Z][a-z]+){0,3})\\s+(?:St|Street|Rd|Road|Ave|Avenue|Dr|Drive|Ln|Lane|Ct|Court|Pl|Place|Cres|Crescent|Tce|Terrace|Way|Close|Hwy|Highway)\\b',
+    type: 'ADDRESS',
+    priority: 50,
+    enabled: true,
+    caseInsensitive: true,
+    category: 'address'
+  },
+  {
     id: 'personal-name',
     name: 'Personal Names',
     description: 'Conservative personal name patterns (first name + last name)',
-    pattern: '\\b(?:[A-Z][a-z]+|Mc[A-Z][a-z]+|Mac[A-Z][a-z]+|O[\\\'\\u2019][A-Z][a-z]+|[A-Z][a-z]+(?:[\\\'\\-][A-Z][a-z]+)?)\\s+(?:[A-Z][a-z]+|Mc[A-Z][a-z]+|Mac[A-Z][a-z]+|O[\\\'\\u2019][A-Z][a-z]+|[A-Z][a-z]+(?:[\\\'\\-][A-Z][a-z]+)?)\\b',
+    pattern: '\\b(?:[A-Z][a-z]+|Mc[A-Z][a-z]+|Mac[A-Z][a-z]+|O[\\\'\\u2019][A-Z][a-z]+|[A-Z][a-z]+(?:[\\\'\\-][A-Z][a-z]+)?)\\s+(?!St\\b|Street\\b|Rd\\b|Road\\b|Ave\\b|Avenue\\b|Dr\\b|Drive\\b|Ln\\b|Lane\\b|Ct\\b|Court\\b|Pl\\b|Place\\b|Cres\\b|Crescent\\b|Tce\\b|Terrace\\b|Way\\b|Close\\b|Hwy\\b|Highway\\b)(?:[A-Z][a-z]+|Mc[A-Z][a-z]+|Mac[A-Z][a-z]+|O[\\\'\\u2019][A-Z][a-z]+|[A-Z][a-z]+(?:[\\\'\\-][A-Z][a-z]+)?)\\b',
     type: 'NAME',
     priority: 30,
     enabled: true,
