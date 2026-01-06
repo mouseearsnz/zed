@@ -28,7 +28,7 @@ const tier1Rules: PrivacyRule[] = [
     id: 'anthropic-api-key',
     name: 'Anthropic API Keys',
     description: 'Anthropic API key format',
-    pattern: '\\bsk-ant-api[A-Za-z0-9_-]{95}\\b',
+    pattern: '\\bsk-ant-api[A-Za-z0-9_-]{16,120}\\b',
     type: 'API_KEY',
     priority: 100,
     enabled: true,
@@ -83,7 +83,7 @@ const tier1Rules: PrivacyRule[] = [
     id: 'two-factor-code',
     name: '2FA Backup Codes',
     description: 'Two-factor authentication backup codes',
-    pattern: '\\b\\d{4,8}\\s*\\d{4,8}\\s*\\d{4,8}\\s*\\d{4,8}\\b',
+    pattern: '\\b\\d{4}[\\s-]+\\d{4}[\\s-]+\\d{4}[\\s-]+\\d{4}\\b',
     type: 'TWO_FA_CODE',
     priority: 100,
     enabled: true,
@@ -168,7 +168,7 @@ const tier3Rules: PrivacyRule[] = [
     id: 'ipv6-address',
     name: 'IPv6 Addresses',
     description: 'IPv6 address format',
-    pattern: '\\b(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}\\b',
+    pattern: '\\b(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}\\b|\\b(?:[0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}\\b|\\b(?:[0-9a-fA-F]{1,4}:){1,5}(?::[0-9a-fA-F]{1,4}){1,2}\\b|\\b(?:[0-9a-fA-F]{1,4}:){1,4}(?::[0-9a-fA-F]{1,4}){1,3}\\b|\\b(?:[0-9a-fA-F]{1,4}:){1,3}(?::[0-9a-fA-F]{1,4}){1,4}\\b|\\b(?:[0-9a-fA-F]{1,4}:){1,2}(?::[0-9a-fA-F]{1,4}){1,5}\\b|\\b[0-9a-fA-F]{1,4}:(?::[0-9a-fA-F]{1,4}){1,6}\\b|\\b::(?::[0-9a-fA-F]{1,4}){1,7}\\b|\\b::[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){0,6}\\b|\\b::[0-9a-fA-F]{1,4}\\b|^::1\\b|\\b::\\b',
     type: 'IP_ADDRESS',
     priority: 60,
     enabled: true,
@@ -271,7 +271,7 @@ const tier4Rules: PrivacyRule[] = [
     id: 'username-handle',
     name: 'Usernames/Handles',
     description: 'Common username patterns',
-    pattern: '\\b@[A-Za-z0-9_]{3,20}\\b',
+    pattern: '(?<!\\w)@[A-Za-z0-9_]{3,20}\\b',
     type: 'USERNAME',
     priority: 40,
     enabled: true,
@@ -304,7 +304,7 @@ export const DEFAULT_PRIVACY_SETTINGS: PrivacySettings = {
     device: false,          // Device identifiers
     hostnames: false,       // Internal domains and hostnames
     filePaths: false,      // File paths with usernames
-    usernames: false,       // Social media handles, usernames
+    usernames: true,       // Social media handles, usernames
     locations: false,        // GPS coordinates, what3words
   }
 };
