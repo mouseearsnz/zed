@@ -75,7 +75,6 @@ export class ApiKeysManager {
    * Update a single API key
    */
   static updateApiKey(provider: ModelProvider, key: string): void {
-    const currentKeys = this.getApiKeys();
     const config: ApiKeyConfig = {
       provider,
       key: key.trim(),
@@ -84,6 +83,9 @@ export class ApiKeysManager {
     };
 
     this.saveApiKeys({ [provider]: config });
+    
+    // Dispatch custom event to notify components of the change
+    window.dispatchEvent(new CustomEvent('api-keys-changed'));
   }
 
   /**
