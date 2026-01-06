@@ -20,6 +20,15 @@ export class PrivacyScrubber {
    * Main scrubbing method - implements collect -> resolve -> tokenise -> apply flow
    */
   async scrub(text: string): Promise<ScrubberResult> {
+    // Skip heading lines (e.g., === TIER 4: Contact & Identity ===)
+    if (/^===.*===$/.test(text.trim())) {
+      return {
+        original: text,
+        sanitised: text,
+        spans: []
+      };
+    }
+
     const settings = this.storage.getSettings();
     
     if (this.DEBUG_SCRUBBER) {

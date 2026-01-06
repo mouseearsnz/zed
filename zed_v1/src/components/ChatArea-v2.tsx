@@ -66,7 +66,7 @@ export const ChatAreaV2: React.FC = () => {
 
     // Check if OpenAI is configured (only OpenAI supported for now)
     if (currentChat.modelProvider !== 'openai' || !isConfigured('openai')) {
-      setErrorMessage('OpenAI API key is not configured. Please configure it in settings.');
+      setErrorMessage('API key is not configured. Please configure it in settings.');
       setTimeout(() => setErrorMessage(''), 5000);
       return;
     }
