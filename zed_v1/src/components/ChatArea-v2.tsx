@@ -133,14 +133,6 @@ export const ChatAreaV2: React.FC = () => {
       const apiKey = getApiKey('openai');
       const client = new OpenAIClientReal(apiKey);
 
-      // Add loading message
-      await addMessage(currentChat.id, {
-        role: 'assistant',
-        content: '...',
-        modelProvider: currentChat.modelProvider,
-        modelName: currentChat.modelName,
-      });
-
       try {
         // Call real OpenAI API with message history (already sanitized)
         const messageHistory = currentChat.messages.map(msg => ({
@@ -154,7 +146,7 @@ export const ChatAreaV2: React.FC = () => {
           { model: currentChat.modelName }
         );
 
-        // Update loading message with actual response
+        // Add the actual response
         await addMessage(currentChat.id, {
           role: 'assistant',
           content: response,
@@ -162,7 +154,7 @@ export const ChatAreaV2: React.FC = () => {
           modelName: currentChat.modelName,
         });
       } catch (error) {
-        // Replace loading message with error
+        // Add error message
         await addMessage(currentChat.id, {
           role: 'assistant',
           content: `Error: ${error instanceof Error ? error.message : 'Unknown error occurred'}`,
