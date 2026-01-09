@@ -6,11 +6,39 @@ interface Match {
   end: number;
   text: string;
   rule: PrivacyRule;
+  type: PrivacyType;
+  rawMatch: string;
+  normalizedKey: string;
 }
 
 export class PrivacyScrubber {
   private storage: PrivacyStorageManager;
   private DEBUG_SCRUBBER = true; // Debug mode enabled - keep console logging
+
+  // Tier and label mappings for privacy types
+  private static readonly PRIVACY_TYPE_INFO = {
+    'API_KEY': { tier: 4, label: 'API Key' },
+    'BEARER_TOKEN': { tier: 4, label: 'Bearer Token' },
+    'PASSWORD': { tier: 4, label: 'Password' },
+    'PRIVATE_KEY': { tier: 4, label: 'Private Key' },
+    'SSH_PRIVATE_KEY': { tier: 4, label: 'SSH Private Key' },
+    'TWO_FA_CODE': { tier: 4, label: '2FA Code' },
+    'CREDIT_CARD': { tier: 4, label: 'Credit Card' },
+    'BANK_ACCOUNT': { tier: 4, label: 'Bank Account' },
+    'IRD_NUMBER': { tier: 4, label: 'IRD Number' },
+    'PASSPORT': { tier: 4, label: 'Passport' },
+    'PAYMENT_REF': { tier: 4, label: 'Payment Reference' },
+    'IP_ADDRESS': { tier: 3, label: 'IP Address' },
+    'MAC_ADDRESS': { tier: 3, label: 'MAC Address' },
+    'HOSTNAME': { tier: 3, label: 'Hostname' },
+    'FILE_PATH': { tier: 3, label: 'File Path' },
+    'EMAIL': { tier: 2, label: 'Email Address' },
+    'PHONE': { tier: 2, label: 'Phone Number' },
+    'ID_NUMBER': { tier: 1, label: 'ID Number' },
+    'USERNAME': { tier: 1, label: 'Username' },
+    'ADDRESS': { tier: 1, label: 'Physical Address' },
+    'NAME': { tier: 1, label: 'Personal Name' }
+  } as const;
 
   constructor() {
     this.storage = PrivacyStorageManager.getInstance();
@@ -137,7 +165,12 @@ export class PrivacyScrubber {
             start: match.index,
             end: match.index + matchedText.length,
             text: matchedText,
-            rule
+            rule,
+            type: rule.type,
+            rawMatch: matchedText,
+            normalizedKey: this.normalizeValue(matchedText),
+            tier: PrivacyScrubber.PRIVACY_TYPE_INFO[rule.type]?.tier || 1,
+            label: PrivacyScrubber.PRIVACY_TYPE_INFO[rule.type]?.label || rule.type
           });
         }
       } catch (error) {

@@ -27,6 +27,8 @@ export interface RedactionSpan {
   rawMatch: string; // The exact text that was matched
   normalizedKey: string; // Normalized value for grouping identical items
   matchedText?: string; // Only included if includeMatchedTextInAudit is enabled
+  tier: 1 | 2 | 3 | 4; // Privacy tier for color coding
+  label: string; // Human-readable label for UI
 }
 
 export interface ScrubberResult {

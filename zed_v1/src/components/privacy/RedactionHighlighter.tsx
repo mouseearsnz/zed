@@ -1,5 +1,6 @@
 import React from 'react';
 import { RedactionSpan } from '../../privacy/types';
+import './RedactionColors.css';
 
 interface RedactionHighlighterProps {
   text: string;
@@ -19,7 +20,7 @@ export function RedactionHighlighter({ text, spans, className = '' }: RedactionH
   let lastIndex = 0;
 
   for (const span of sortedSpans) {
-    // Add text before the redaction
+    // Add text before redaction
     if (span.start > lastIndex) {
       highlightedParts.push(
         <span key={`text-${lastIndex}`}>
@@ -28,22 +29,23 @@ export function RedactionHighlighter({ text, spans, className = '' }: RedactionH
       );
     }
 
-    // Add the redacted part with highlighting
+    // Add the redacted part with color-coded highlighting
     const originalText = text.substring(span.start, span.end);
     highlightedParts.push(
       <span
         key={`redaction-${span.start}`}
-        className="bg-red-100 text-red-800 px-1 rounded border border-red-200 relative group"
-        title={`Redacted by ${span.ruleId}: ${originalText}`}
+        className={`privacy-redaction privacy-type-${span.type}`}
+        title={`${span.label} (Tier ${span.tier}): ${originalText}`}
       >
-        <span className="font-medium">{span.token || span.replacement}</span>
+        <span className="font-medium">{span.token}</span>
         
         {/* Tooltip on hover */}
-        <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 bg-gray-900 text-white text-xs rounded whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-10">
-          <div className="font-medium">{span.ruleId}</div>
+        <div className="privacy-tooltip">
+          <div className="font-medium">{span.label}</div>
+          <div>Tier {span.tier}</div>
           <div>Original: {originalText}</div>
           <div className="absolute top-full left-1/2 transform -translate-x-1/2 -mt-1">
-            <div className="border-4 border-transparent border-t-gray-900"></div>
+            <div className="border-4 border-transparent border-t-current"></div>
           </div>
         </div>
       </span>
@@ -85,19 +87,21 @@ export function RedactionSummary({ spans, className = '' }: RedactionSummaryProp
     );
   }
 
-  // Group spans by rule
-  const spansByRule = spans.reduce((acc, span) => {
-    if (!acc[span.ruleId]) {
-      acc[span.ruleId] = [];
+  // Group spans by privacy type
+  const spansByType = spans.reduce((acc, span) => {
+    if (!acc[span.type]) {
+      acc[span.type] = [];
     }
-    acc[span.ruleId].push(span);
+    acc[span.type].push(span);
     return acc;
   }, {} as Record<string, RedactionSpan[]>);
 
-  const ruleCounts = Object.entries(spansByRule).map(([ruleId, ruleSpans]) => ({
-    ruleId,
-    count: ruleSpans.length,
-    replacement: ruleSpans[0].replacement
+  const typeCounts = Object.entries(spansByType).map(([type, typeSpans]) => ({
+    type,
+    count: typeSpans.length,
+    tier: typeSpans[0]?.tier || 1,
+    label: typeSpans[0]?.label || type,
+    sampleToken: typeSpans[0]?.token || '[REDACTED]'
   }));
 
   return (
@@ -112,12 +116,12 @@ export function RedactionSummary({ spans, className = '' }: RedactionSummaryProp
       </div>
 
       <div className="space-y-1">
-        {ruleCounts.map(({ ruleId, count, replacement }) => (
-          <div key={ruleId} className="flex items-center justify-between text-xs text-gray-600 bg-gray-50 px-2 py-1 rounded">
-            <span className="font-mono">{ruleId}</span>
+        {typeCounts.map(({ type, count, tier, label, sampleToken }) => (
+          <div key={type} className="flex items-center justify-between text-xs bg-gray-50 px-2 py-1 rounded">
+            <span className="font-mono">{label}</span>
             <span className="flex items-center space-x-2">
-              <span className="bg-red-100 text-red-800 px-2 py-0.5 rounded">
-                {replacement}
+              <span className={`privacy-redaction privacy-type-${type} px-2 py-0.5 rounded`}>
+                {sampleToken}
               </span>
               <span className="text-gray-500">
                 {count} time{count !== 1 ? 's' : ''}
