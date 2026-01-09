@@ -23,10 +23,20 @@ export class ExtractorRegistry {
   async extract(attachment: Attachment): Promise<AttachmentExtractResult> {
     const startTime = Date.now();
     
+    console.log('=== ATTACHMENT EXTRACTION START ===');
+    console.log('📎 Attachment detected:', {
+      id: attachment.id,
+      fileName: attachment.name,
+      fileSize: attachment.size,
+      mimeType: attachment.type,
+      status: attachment.status
+    });
+    
     try {
       // Check cache first
       const cached = this.cache.get(attachment.id);
       if (cached) {
+        console.log('✅ Using cached extraction result');
         return cached;
       }
 
@@ -39,6 +49,8 @@ export class ExtractorRegistry {
       if (!extractor) {
         throw new Error(`No extractor found for file type: ${attachment.type}`);
       }
+
+      console.log('🔧 Using extractor:', extractor.constructor.name);
 
       // Extract content
       const originalText = await extractor.extract(attachment.file);
@@ -55,7 +67,15 @@ export class ExtractorRegistry {
         }
       };
 
-      // Cache the result
+      console.log('📊 Extraction metadata:', {
+        extractedChars: result.extractedChars,
+        lineCount: result.metadata.lineCount,
+        extractionTime: `${result.metadata.extractionTime}ms`,
+        status: result.status
+      });
+      console.log('=== ATTACHMENT EXTRACTION COMPLETE ===');
+
+      // Cache result
       this.cache.set(attachment.id, result);
       
       return result;
@@ -73,15 +93,29 @@ export class ExtractorRegistry {
         }
       };
 
+      console.log('❌ Extraction failed:', {
+        error: result.error,
+        extractionTime: `${result.metadata.extractionTime}ms`,
+        status: result.status
+      });
+      console.log('=== ATTACHMENT EXTRACTION FAILED ===');
+
       // Don't cache failed results
       return result;
     }
   }
 
   async extractAndScrub(attachment: Attachment, scrubFunction: (text: string) => Promise<ScrubberResult>): Promise<{extractResult: AttachmentExtractResult, scrubResult: ScrubberResult | null}> {
+    console.log('=== ATTACHMENT SCRUBBING START ===');
+    console.log('🔒 Starting scrubbing for:', {
+      fileName: attachment.name,
+      mimeType: attachment.type
+    });
+    
     const extractResult = await this.extract(attachment);
     
     if (extractResult.status !== 'success' || !extractResult.originalText) {
+      console.log('⚠️ Skipping scrubbing due to extraction failure');
       return {
         extractResult,
         scrubResult: {
@@ -92,13 +126,35 @@ export class ExtractorRegistry {
       };
     }
 
-    // Scrub the extracted text
+    console.log('📝 Text before scrubbing:', {
+      characterCount: extractResult.originalText.length
+    });
+
+    // Scrub extracted text
     const scrubResult = await scrubFunction(extractResult.originalText);
+    
+    console.log('🧹 Scrubbing results:', {
+      characterCountBefore: extractResult.originalText.length,
+      characterCountAfter: scrubResult.sanitised.length,
+      redactionsDetected: scrubResult.spans.length,
+      redactionCategories: this.getRedactionCategories(scrubResult.spans)
+    });
+    
+    console.log('=== ATTACHMENT SCRUBBING COMPLETE ===');
     
     return {
       extractResult,
       scrubResult
     };
+  }
+
+  private getRedactionCategories(spans: any[]): Record<string, number> {
+    const categories: Record<string, number> = {};
+    spans.forEach(span => {
+      const type = span.type || 'UNKNOWN';
+      categories[type] = (categories[type] || 0) + 1;
+    });
+    return categories;
   }
 
   getCachedResult(attachmentId: string): AttachmentExtractResult | null {

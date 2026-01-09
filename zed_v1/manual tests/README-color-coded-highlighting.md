@@ -98,6 +98,13 @@ Use the existing test files in this directory:
 3. **No redactions** - should not show legend
 4. **Very long redactions** - tooltips should handle long text gracefully
 
+### 7. Preview Reopen Functionality
+1. **Click out of preview** - should close the modal
+2. **Click "Scrub" button again** - should reopen the preview modal
+3. **Same text content** - should reuse existing scrubber result
+4. **Modified text** - should re-scrub and show new preview
+5. **Preview state persistence** - should remember redactions when reopening
+
 ## Expected UI Elements
 
 ### RedactionHighlighter Component
@@ -157,3 +164,4 @@ Check browser dev tools to ensure pastel color variables are applied:
 ✅ **Pastel candy colors are visually distinct but not overwhelming**
 ✅ **Original formatting is preserved (paragraphs, line breaks, spacing)**
 ✅ **Redaction tokens don't wrap across lines**
+✅ **Preview can be reopened by clicking "Scrub" button after closing**

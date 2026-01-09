@@ -17,6 +17,7 @@ interface PrivacyScrubberActions {
   cancelSend: () => void;
   editMessage: () => void;
   getSettings: () => PrivacySettings;
+  reopenPreview: () => void;
 }
 
 export function usePrivacyScrubber(): PrivacyScrubberState & PrivacyScrubberActions {
@@ -117,12 +118,22 @@ export function usePrivacyScrubber(): PrivacyScrubberState & PrivacyScrubberActi
     return privacyScrubber.getSettings();
   }, []);
 
+  const reopenPreview = useCallback(() => {
+    if (state.scrubberResult && state.originalText) {
+      setState(prev => ({
+        ...prev,
+        showPreview: true
+      }));
+    }
+  }, [state.scrubberResult, state.originalText]);
+
   return {
     ...state,
     scrubText,
     confirmSend,
     cancelSend,
     editMessage,
-    getSettings
+    getSettings,
+    reopenPreview
   };
 }

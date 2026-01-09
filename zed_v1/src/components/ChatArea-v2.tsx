@@ -23,7 +23,8 @@ export const ChatAreaV2: React.FC = () => {
     scrubText,
     confirmSend,
     cancelSend,
-    editMessage
+    editMessage,
+    reopenPreview
   } = usePrivacyScrubber();
 
   const [inputValue, setInputValue] = useState('');
@@ -78,26 +79,38 @@ export const ChatAreaV2: React.FC = () => {
     return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
   };
 
-  const handleFileSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const files = event.target.files;
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
     if (!files) return;
 
+    console.log('=== FILE UPLOAD DETECTED ===');
+    console.log('📁 Files selected:', files.length);
+    
     const newAttachments: Attachment[] = [];
 
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
       
-      // Validate file type
-      if (!isSupportedFileType(file)) {
-        alert(`Unsupported file type: ${file.name}. Supported types: .txt, .md, .csv, .json, .log`);
+      // Check file size
+      if (file.size > MAX_FILE_SIZE) {
+        setErrorMessage(`File "${file.name}" is too large. Maximum size is 5MB.`);
+        setTimeout(() => setErrorMessage(''), 5000);
         continue;
       }
 
-      // Validate file size
-      if (file.size > MAX_FILE_SIZE) {
-        alert(`File too large: ${file.name}. Maximum size is 5MB.`);
+      // Check file type
+      if (!isSupportedFileType(file)) {
+        setErrorMessage(`File "${file.name}" is not supported. Supported types: .txt, .md, .csv, .json, .log`);
+        setTimeout(() => setErrorMessage(''), 5000);
         continue;
       }
+
+      console.log('✅ File accepted:', {
+        fileName: file.name,
+        fileSize: file.size,
+        mimeType: file.type,
+        fileIndex: i + 1
+      });
 
       const attachment: Attachment = {
         id: crypto.randomUUID(),
@@ -112,10 +125,13 @@ export const ChatAreaV2: React.FC = () => {
     }
 
     if (newAttachments.length > 0) {
+      console.log('📎 Adding attachments to queue:', newAttachments.length);
       setAttachments(prev => [...prev, ...newAttachments]);
       
       // Start extraction for new attachments
       extractAttachments(newAttachments);
+    } else {
+      console.log('⚠️ No valid attachments to process');
     }
 
     // Clear the input
@@ -124,11 +140,31 @@ export const ChatAreaV2: React.FC = () => {
     }
   };
 
+  const getRedactionCategories = (spans: any[]): Record<string, number> => {
+    const categories: Record<string, number> = {};
+    spans.forEach(span => {
+      const type = span.type || 'UNKNOWN';
+      categories[type] = (categories[type] || 0) + 1;
+    });
+    return categories;
+  };
+
   const extractAttachments = async (attachmentList: Attachment[]) => {
     setIsExtracting(true);
     
+    console.log('=== STARTING ATTACHMENT EXTRACTION ===');
+    console.log('🔧 Extraction queue:', attachmentList.length, 'attachments');
+    
     for (const attachment of attachmentList) {
       try {
+        console.log('🔄 Extracting attachment:', {
+          id: attachment.id,
+          fileName: attachment.name,
+          fileSize: attachment.size,
+          mimeType: attachment.type,
+          currentStatus: attachment.status
+        });
+        
         // Start extraction
         const extractResult = await extractorRegistry.extract(attachment);
         
@@ -143,6 +179,13 @@ export const ChatAreaV2: React.FC = () => {
           a.id === attachment.id ? updatedAttachment : a
         ));
         
+        console.log('✅ Extraction completed:', {
+          fileName: attachment.name,
+          status: extractResult.status,
+          extractedChars: extractResult.extractedChars,
+          lineCount: extractResult.metadata.lineCount
+        });
+        
         // Save extracted text if enabled
         if (extractResult.status === 'success' && attachmentSettings?.persistExtractedText) {
           await AttachmentStorage.saveExtractedText(attachment.id, extractResult);
@@ -150,8 +193,17 @@ export const ChatAreaV2: React.FC = () => {
 
         // Auto-scrub after successful extraction
         if (extractResult.status === 'success' && extractResult.originalText) {
+          console.log('🔒 Auto-scrubbing attachment:', attachment.name);
           const scrubResult = await scrubText(extractResult.originalText);
           if (scrubResult) {
+            console.log('🧹 Auto-scrubbing results:', {
+              fileName: attachment.name,
+              characterCountBefore: extractResult.originalText.length,
+              characterCountAfter: scrubResult.sanitised.length,
+              redactionsDetected: scrubResult.spans.length,
+              redactionCategories: getRedactionCategories(scrubResult.spans)
+            });
+            
             const scrubbedAttachment = {
               ...updatedAttachment,
               scrubResult: scrubResult.sanitised,
@@ -164,7 +216,10 @@ export const ChatAreaV2: React.FC = () => {
           }
         }
       } catch (error) {
-        console.error(`Failed to extract ${attachment.name}:`, error);
+        console.error('❌ Extraction failed for attachment:', {
+          fileName: attachment.name,
+          error: error instanceof Error ? error.message : 'Unknown error'
+        });
         
         const failedAttachment = {
           ...attachment,
@@ -184,6 +239,7 @@ export const ChatAreaV2: React.FC = () => {
       }
     }
     
+    console.log('=== ATTACHMENT EXTRACTION COMPLETE ===');
     setIsExtracting(false);
   };
 
@@ -241,8 +297,19 @@ export const ChatAreaV2: React.FC = () => {
       const attachmentResults = [];
       const scrubbedAttachmentTexts = [];
       
+      console.log('=== PROCESSING ATTACHMENTS ===');
+      console.log('📎 Total attachments detected:', attachments.length);
+      
       for (const attachment of attachments) {
         if (attachment.status === 'parsed' && attachment.extractResult?.originalText) {
+          console.log('🔄 Processing attachment:', {
+            id: attachment.id,
+            fileName: attachment.name,
+            fileSize: attachment.size,
+            mimeType: attachment.type,
+            status: attachment.status
+          });
+          
           const result = await extractorRegistry.extractAndScrub(attachment, scrubText);
           attachmentResults.push(result);
           
@@ -262,6 +329,12 @@ export const ChatAreaV2: React.FC = () => {
         }
       }
       
+      console.log('✅ Attachment processing complete:', {
+        totalAttachments: attachments.length,
+        processedAttachments: attachmentResults.length,
+        scrubbedTextsGenerated: scrubbedAttachmentTexts.length
+      });
+      
       // Combine user prompt with scrubbed attachment texts
       const extractedTexts = attachmentResults
         .filter(r => r.scrubResult?.sanitised)
@@ -270,15 +343,31 @@ export const ChatAreaV2: React.FC = () => {
       
       const combinedMessage = inputValue.trim() + extractedTexts;
       
+      console.log('📝 Combined message created:', {
+        userPromptLength: inputValue.trim().length,
+        attachmentTextsLength: extractedTexts.length,
+        combinedMessageLength: combinedMessage.length
+      });
+      
       // Process combined message through scrubber
+      console.log('🔒 Scrubbing combined message (user prompt + attachments)');
       const result = await scrubText(combinedMessage);
       
       if (!result) {
+        console.log('❌ Combined message scrubbing failed');
         setErrorMessage(scrubberError || 'Failed to process message for privacy protection.');
         setTimeout(() => setErrorMessage(''), 5000);
         setIsSubmitting(false);
         return;
       }
+
+      console.log('🧹 Final scrubbing results:', {
+        characterCountBefore: combinedMessage.length,
+        characterCountAfter: result.sanitised.length,
+        redactionsDetected: result.spans.length,
+        redactionCategories: getRedactionCategories(result.spans)
+      });
+      console.log('=== FINAL MESSAGE PROCESSING COMPLETE ===');
 
       // Clear attachments after successful processing
       setAttachments([]);
@@ -422,6 +511,12 @@ export const ChatAreaV2: React.FC = () => {
       return;
     }
 
+    // If we already have a scrubber result for this text, reopen the preview
+    if (scrubberResult && scrubberResult.original === inputValue.trim()) {
+      reopenPreview();
+      return;
+    }
+
     setIsSubmitting(true);
     setErrorMessage('Scrubbing message...');
     
@@ -447,8 +542,8 @@ export const ChatAreaV2: React.FC = () => {
       }, 100);
       
     } catch (error) {
-      console.error('Failed to scrub message:', error);
-      setErrorMessage('Failed to scrub message. Please try again.');
+      console.error('Error scrubbing draft:', error);
+      setErrorMessage('Error scrubbing message. Please try again.');
       setTimeout(() => setErrorMessage(''), 5000);
     } finally {
       setIsSubmitting(false);
