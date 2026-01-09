@@ -3,7 +3,7 @@ import { useChatContext } from '../contexts/ChatContext';
 import { useApiKeys } from '../hooks/useApiKeys';
 import { usePrivacyScrubber } from '../hooks/usePrivacyScrubber';
 import { ModelProvider } from '../types';
-import { OpenAIClientReal } from '../services/model-clients/openai-client-real';
+import { ModelFactoryV2 } from '../services/model-factory-v2';
 import { PrivacyPreviewModal } from './privacy/PrivacyPreviewModal';
 import { MessageContextButton } from './privacy/MessageContextButton';
 import { ScrubberResult } from '../privacy/types';
@@ -12,7 +12,7 @@ import { ExtractorRegistry } from '../services/ExtractorRegistry';
 import { AttachmentStorage, AttachmentSettings } from '../storage/attachment-storage';
 
 export const ChatAreaV2: React.FC = () => {
-  const { currentChat, addMessage, createNewChat, selectChat } = useChatContext();
+  const { currentChat, addMessage, createNewChat, selectChat, updateModelProvider } = useChatContext();
   const { isConfigured, getApiKey } = useApiKeys();
   const {
     isScrubbing,
@@ -265,8 +265,8 @@ export const ChatAreaV2: React.FC = () => {
       return;
     }
 
-    // Check if OpenAI is configured (only OpenAI supported for now)
-    if (currentChat.modelProvider !== 'openai' || !isConfigured('openai')) {
+    // Check if current provider is configured
+    if (!isConfigured(currentChat.modelProvider)) {
       setErrorMessage('API key is not configured. Please configure it in settings.');
       setTimeout(() => setErrorMessage(''), 5000);
       return;
@@ -448,8 +448,8 @@ export const ChatAreaV2: React.FC = () => {
       setInputValue('');
 
       // Get API key and create client
-      const apiKey = getApiKey('openai');
-      const client = new OpenAIClientReal(apiKey);
+      const apiKey = getApiKey(currentChat.modelProvider);
+      const client = ModelFactoryV2.createClient(currentChat.modelProvider, apiKey);
 
       try {
         // Call real OpenAI API with message history (already sanitized)
@@ -579,7 +579,7 @@ export const ChatAreaV2: React.FC = () => {
     );
   }
 
-  const isProviderConfigured = currentChat.modelProvider === 'openai' ? isConfigured('openai') : false;
+  const isProviderConfigured = isConfigured(currentChat.modelProvider);
 
   return (
     <div className="flex-1 flex flex-col bg-slate-50">

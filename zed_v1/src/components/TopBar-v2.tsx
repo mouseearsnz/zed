@@ -4,9 +4,10 @@ import { ApiKeysManager } from '../services/api-keys-v2';
 import { ApiKeysModal } from './ApiKeysModal';
 import { PrivacySettingsModal } from './privacy/PrivacySettingsModal';
 import { PrivacyStorageManager } from '../privacy/storage';
+import { useChatContext } from '../contexts/ChatContext';
 
 export const TopBarV2: React.FC = () => {
-  const [selectedProvider, setSelectedProvider] = useState<ModelProvider>('openai');
+  const { currentChat, updateModelProvider } = useChatContext();
   const [configurationStatus, setConfigurationStatus] = useState<Record<ModelProvider, boolean>>({
     openai: false,
     anthropic: false,
@@ -78,16 +79,20 @@ export const TopBarV2: React.FC = () => {
           <div className="flex items-center space-x-2">
             <label className="text-sm text-slate-500">Model:</label>
             <select 
-              value={selectedProvider}
-              onChange={(e) => setSelectedProvider(e.target.value as ModelProvider)}
+              value={currentChat?.modelProvider || 'openai'}
+              onChange={(e) => {
+                const provider = e.target.value as ModelProvider;
+                const modelName = getProviderModel(provider);
+                updateModelProvider(provider, modelName);
+              }}
               className="px-3 py-1 text-sm bg-white border border-gray-300 rounded-md text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
               <option value="openai">OpenAI GPT-3.5</option>
               <option value="anthropic">Anthropic Claude</option>
               <option value="google">Google Gemini</option>
             </select>
-            <span className={`text-sm ${getStatusColor(configurationStatus[selectedProvider])}`}>
-              {getStatusIcon(configurationStatus[selectedProvider])}
+            <span className={`text-sm ${getStatusColor(configurationStatus[currentChat?.modelProvider || 'openai'])}`}>
+              {getStatusIcon(configurationStatus[currentChat?.modelProvider || 'openai'])}
             </span>
           </div>
           

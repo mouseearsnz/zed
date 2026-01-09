@@ -15,6 +15,7 @@ export interface ChatStorageActions {
   selectChat: (chatId: string) => void;
   addMessage: (chatId: string, message: Omit<ChatMessage, 'id' | 'timestamp'>) => Promise<void>;
   updateChatTitle: (chatId: string, title: string) => Promise<void>;
+  updateModelProvider: (modelProvider: ModelProvider, modelName: string) => void;
   deleteChat: (chatId: string) => Promise<void>;
   searchChats: (query: string) => Promise<void>;
   clearSearch: () => void;
@@ -180,12 +181,37 @@ export function useChatStorage(): ChatStorageState & ChatStorageActions {
     setState(prev => ({ ...prev, searchQuery: '', searchResults: [] }));
   }, []);
 
+  const updateModelProvider = useCallback((modelProvider: ModelProvider, modelName: string) => {
+    if (!state.currentChat) {
+      // If no current chat, create a new one with the selected provider
+      createNewChat(modelProvider, modelName);
+      return;
+    }
+
+    // Update current chat's model provider
+    const updatedChat = {
+      ...state.currentChat,
+      modelProvider,
+      modelName,
+      updatedAt: new Date(),
+    };
+
+    setState(prev => ({
+      ...prev,
+      currentChat: updatedChat,
+    }));
+
+    // Save to storage asynchronously
+    BrowserStorage.saveChatHistory(updatedChat).catch(console.error);
+  }, [state.currentChat, createNewChat]);
+
   return {
     ...state,
     createNewChat,
     selectChat,
     addMessage,
     updateChatTitle,
+    updateModelProvider,
     deleteChat,
     searchChats,
     clearSearch,

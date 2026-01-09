@@ -29,17 +29,52 @@ export class OpenAIClient extends BaseModelClient {
     }
 
     try {
-      // Mock implementation for development
-      // In production, this would make actual API calls to OpenAI
-      const lastMessage = messages[messages.length - 1];
-      const prompt = lastMessage?.content || '';
+      // Real OpenAI API implementation
+      const model = options?.model || this.getDefaultModel();
       
-      // Simulate API delay
-      await new Promise(resolve => setTimeout(resolve, 1000 + Math.random() * 1000));
+      // Safe logging (dev only)
+      console.log('OpenAI API Request:', {
+        provider: 'openai',
+        model,
+        endpoint: 'https://api.openai.com/v1/chat/completions'
+      });
       
-      return this.createMockResponse(prompt);
+      // Call OpenAI API
+      const response = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          messages,
+          temperature: 0.7,
+          max_tokens: 2048,
+        }),
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        const truncatedError = errorText.length > 500 ? errorText.substring(0, 500) + '...' : errorText;
+        
+        console.error('OpenAI API Error:', {
+          status: response.status,
+          error: truncatedError
+        });
+        
+        return Promise.resolve(this.handleError(`API Error: ${response.status}`, 'Message sending'));
+      }
+
+      const data = await response.json();
+      const generatedText = data.choices?.[0]?.message?.content || '';
+      
+      return generatedText || this.handleError('No response from API', 'Message sending');
     } catch (error) {
-      return Promise.resolve(this.handleError(error, 'Message sending'));
+      console.error('OpenAI API Network Error:', {
+        error: error.message || 'Unknown network error'
+      });
+      return Promise.resolve(this.handleError(error.message || 'Network error', 'Message sending'));
     }
   }
 }

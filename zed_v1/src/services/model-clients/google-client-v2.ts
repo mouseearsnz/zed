@@ -11,35 +11,112 @@ export class GoogleClient extends BaseModelClient {
 
   validateApiKey(apiKey: string): boolean {
     // Google API keys have various formats but are typically long
-    return apiKey.length > 10;
+    // For now, be more lenient and just check for basic requirements
+    return apiKey.trim().length > 0;
   }
 
   getDisplayName(): string {
     return 'Google';
   }
 
-  getDefaultModel(): string {
-    return 'gemini-pro';
+ getDefaultModel(): string {
+    return 'gemini-2.5-flash';
   }
+
+
+getApiVersionForModel(model: string): 'v1' | 'v1beta' {
+  // Gemini 2.x models use v1
+  if (model.startsWith('gemini-2.')) return 'v1';
+  
+  // Gemini 1.5 models use v1
+  if (model.startsWith('gemini-1.5-')) return 'v1';
+
+  // Legacy fallbacks (only if you still use them)
+  // If you *don't* need these, you can just return 'v1' always.
+  if (model === 'gemini-pro' || model === 'gemini-pro-vision') return 'v1beta';
+
+  // Default to v1 going forward
+  return 'v1';
+}
+
+ buildGenerateContentUrl(model: string): string {
+  const version = this.getApiVersionForModel(model);
+  return `https://generativelanguage.googleapis.com/${version}/models/${model}:generateContent`;
+}
 
   async sendMessage(messages: any[], apiKey: string): Promise<string> {
     // Validate API key
     if (!this.validateApiKey(apiKey)) {
       return Promise.resolve(this.handleError('Invalid API key format', 'Authentication'));
     }
-
+    
     try {
-      // Mock implementation for development
-      // In production, this would make actual API calls to Google Gemini
+      // Determine model to use
+      const model = this.getDefaultModel();
+      const apiVersion = this.getApiVersionForModel(model);
+      const endpoint = this.buildGenerateContentUrl(model);
+      
+      // Safe logging (dev only)
+      console.log('Google API Request:', {
+        provider: 'google',
+        model,
+        apiVersion,
+        endpoint: endpoint // Log full endpoint for debugging
+      });
+      
+      // Real Google Gemini API implementation
       const lastMessage = messages[messages.length - 1];
       const prompt = lastMessage?.content || '';
       
-      // Simulate API delay
-      await new Promise(resolve => setTimeout(resolve, 2000 + Math.random() * 2000));
+      // Call Google Gemini API with dynamic endpoint
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
+        body: JSON.stringify({
+          contents: [{
+            parts: [{
+              text: prompt
+            }]
+          }],
+          generationConfig: {
+            temperature: 0.7,
+            topK: 1,
+            topP: 0.8,
+            maxOutputTokens: 2048,
+          }
+        }),
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        const truncatedError = errorText.length > 500 ? errorText.substring(0, 500) + '...' : errorText;
+        
+        console.error('Google API Error:', {
+          status: response.status,
+          error: truncatedError
+        });
+        
+        // Improved error handling with API version suggestions
+        let userMessage = `API Error: ${response.status}`;
+        if (errorText.includes('v1beta')) {
+          userMessage += '. The API endpoint may need to be updated. Please check your model configuration.';
+        }
+        
+        return Promise.resolve(this.handleError(userMessage, 'Message sending'));
+      }
+
+      const data = await response.json();
+      const generatedText = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
       
-      return this.createMockResponse(prompt);
+      return generatedText || this.handleError('No response from API', 'Message sending');
     } catch (error) {
-      return Promise.resolve(this.handleError(error, 'Message sending'));
+      console.error('Google API Network Error:', {
+        error: error.message || 'Unknown network error'
+      });
+      return Promise.resolve(this.handleError(error.message || 'Network error', 'Message sending'));
     }
   }
 }
