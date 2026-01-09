@@ -374,6 +374,8 @@
   text-decoration-style: dotted;
   text-decoration-thickness: 1px;
   text-underline-offset: 2px;
+  white-space: nowrap; /* Prevent redaction tokens from wrapping */
+  vertical-align: baseline;
 }
 
 /* Tooltip styling */

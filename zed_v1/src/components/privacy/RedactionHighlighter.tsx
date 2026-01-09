@@ -64,7 +64,7 @@ export function RedactionHighlighter({ text, spans, className = '' }: RedactionH
   }
 
   return (
-    <span className={`font-mono text-sm ${className}`}>
+    <span className={`text-sm whitespace-pre-wrap ${className}`}>
       {highlightedParts}
     </span>
   );

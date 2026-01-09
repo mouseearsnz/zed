@@ -85,7 +85,14 @@ Use the existing test files in this directory:
 2. **Contrast remains good** in both light and dark modes
 3. **Tooltips remain readable** in dark mode
 
-### 5. Edge Cases
+### 5. Formatting Preservation
+1. **Paragraphs and line breaks** - should be preserved in the sanitized message
+2. **Multiple spaces** - should be maintained between words
+3. **Indented text** - should keep original indentation
+4. **Redaction tokens** - should not wrap across lines
+5. **Mixed content** - paragraphs with redactions should maintain structure
+
+### 6. Edge Cases
 1. **Multiple same-type redactions** - all should have same pastel color
 2. **Mixed types in one message** - different pastel colors should be distinct
 3. **No redactions** - should not show legend
@@ -98,6 +105,8 @@ Use the existing test files in this directory:
 - Each privacy type has unique pastel color
 - Dotted underline for accessibility
 - Tooltip shows: "Email Address: john@example.com"
+- **Preserves original formatting** (paragraphs, line breaks, spacing)
+- Redaction tokens don't wrap across lines
 
 ### RedactionSummary Component  
 - Groups by privacy type with pastel color chips
@@ -146,3 +155,5 @@ Check browser dev tools to ensure pastel color variables are applied:
 ✅ **Performance remains smooth with many redactions**
 ✅ **CSS variables work in both light and dark modes**
 ✅ **Pastel candy colors are visually distinct but not overwhelming**
+✅ **Original formatting is preserved (paragraphs, line breaks, spacing)**
+✅ **Redaction tokens don't wrap across lines**
