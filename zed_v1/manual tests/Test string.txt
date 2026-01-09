@@ -1,0 +1,60 @@
+**Test string:
+**
+=== TIER 1: Secrets & Credentials ===
+High entropy token (should match API_KEY high entropy): AbCdEfGhIjKlMnOpQrStUvWxYz0123456789+/AB==
+OpenAI key (should match API_KEY): sk-ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwx012345
+Anthropic key (should match API_KEY, note trailing period): sk-ant-api1234567890abcdef.
+Bearer token (should match BEARER_TOKEN): Bearer abcDEF123-._~+/xyz987==
+Password assignment (should match PASSWORD): password: superSecret123
+Pwd assignment (should match PASSWORD): pwd=letmein!
+Pass assignment (should match PASSWORD): pass = hunter2
+
+PEM private key block (should match PRIVATE_KEY):
+-----BEGIN PRIVATE KEY-----
+MIIBVgIBADANBgkqhkiG9w0BAQEFAASCAT8wggE7AgEAAkEAu3vG3y9pQ+Qw
+mXG5uJx+0z4b8sJvH3iJqWZq3d0u0p7w2m7d5vHq3k1l2m3n4o5p6q7r8s9t
+-----END PRIVATE KEY-----
+
+OPENSSH private key block (should match SSH_PRIVATE_KEY):
+-----BEGIN OPENSSH PRIVATE KEY-----
+b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtcn
+NhAAAAAwEAAQAAAQEAu3vG3y9pQ+Qw
+-----END OPENSSH PRIVATE KEY-----
+
+2FA backup code (should match TWO_FA_CODE): 1234 5678 9012 3456
+2FA backup code with hyphens (should match TWO_FA_CODE): 9876-5432-1098-7654
+
+=== TIER 2: Financial & Government (NOTE: if financial/governmentIds are disabled, these SHOULD NOT scrub) ===
+Credit card (digits only, should match CREDIT_CARD only if financial enabled): 4111111111111111
+Credit card (spaced, should NOT match TWO_FA_CODE unless you intentionally treat this as 2FA): 4111 1111 1111 1111
+NZ bank account (should match BANK_ACCOUNT only if financial enabled): 12-3456-1234567-00
+IRD number (should match IRD_NUMBER only if governmentIds enabled): 12-345-678
+Passport number (should match PASSPORT only if governmentIds enabled): AB1234567
+Payment reference (should match PAYMENT_REF only if financial enabled): INV: 123456
+
+=== TIER 3: Network/Device/System (NOTE: these should only scrub if categories enabled) ===
+IPv4 address: 192.168.1.100
+IPv6 full: 2001:0db8:85a3:0000:0000:8a2e:0370:7334
+IPv6 compressed: 2001:db8::1
+IPv6 loopback: ::1
+MAC address: aa:bb:cc:dd:ee:ff
+Internal hostname: payroll.internal
+Internal hostname NZ: intranet.ac.nz
+File path (Linux): /home/mousedistro/Documents/Zed/zed_v1/src/privacy/defaults.ts
+File path (Windows): C:\Users\mousedistro\Documents\Zed\zed_v1\src\privacy\defaults.ts
+
+=== TIER 4: Contact & Identity ===
+Street address (should match ADDRESS, not NAME): 123 Clyde St
+Another address variant: 12B Clyde Street
+Range address variant: 5-7 Clyde Rd
+Real person name (should match NAME): John Smith
+Name that used to false-positive as address suffix (should NOT match NAME): Clyde St
+Email (should match EMAIL): test.user+tag@example.co.nz
+NZ phone (should match PHONE): +64 21 123 4567
+NZ phone (should match PHONE): 021-123-4567
+US phone (should match PHONE): (415) 555-2671
+US phone (should match PHONE): 415-555-2671
+Student/Staff ID (should match ID_NUMBER only if governmentIds enabled): STAFF: A1B2C3D4
+Username/handle (should match USERNAME): @mousedistro
+Should NOT match username-handle because it's part of a word: email@mousedistro
+

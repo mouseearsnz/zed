@@ -36,12 +36,16 @@ export interface ApiKeyStorage {
   openai?: string;
   anthropic?: string;
   google?: string;
+  [key: string]: any; // Allow dynamic keys for attachment cache
 }
+
+import { AttachmentSettings } from './attachments';
 
 export interface AppSettings {
   apiKeys: ApiKeyStorage;
   privacyMode: boolean;
   selectedModel?: ModelConfig;
+  attachments?: AttachmentSettings;
 }
 
 // Privacy layer interface (stub for v1)
