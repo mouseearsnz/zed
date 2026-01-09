@@ -711,9 +711,68 @@ export const ChatAreaV2: React.FC = () => {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="flex items-end space-x-3">
-            {/* Attachment Button */}
-            <div className="flex-shrink-0">
+          {/* Composer Container */}
+          <form onSubmit={handleSubmit}>
+            {/* Main Composer Card */}
+            <div className="relative bg-white border border-gray-300 rounded-lg focus-within:ring-2 focus-within:ring-slate-400 focus-within:border-transparent">
+              {/* Textarea with embedded send button */}
+              <div className="relative">
+                <textarea 
+                  value={inputValue}
+                  onChange={(e) => setInputValue(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  placeholder={
+                    !isProviderConfigured 
+                      ? `Configure ${getProviderDisplayName(currentChat.modelProvider)} API key to start chatting...`
+                      : "Type your message here..."
+                  } 
+                  className={`w-full px-4 py-3 bg-transparent border-0 rounded-lg text-slate-600 placeholder-slate-400 resize-none focus:outline-none ${
+                    !isProviderConfigured 
+                      ? 'bg-amber-50 text-amber-900' 
+                      : ''
+                  }`}
+                  style={{
+                    paddingRight: '4.5rem', // Space for larger send button
+                    paddingBottom: '1.5rem', // Space for larger send button
+                  }}
+                  rows={3}
+                  disabled={isSubmitting || isScrubbing || !isProviderConfigured}
+                />
+                
+                {/* Embedded Send Button */}
+                <button 
+                  type="submit"
+                  disabled={!inputValue.trim() || isSubmitting || isScrubbing || !isProviderConfigured}
+                  className={`absolute bottom-3 right-3 p-3 rounded-xl transition-all focus:outline-none focus:ring-2 focus:ring-offset-2 transform hover:scale-105 ${
+                    !isProviderConfigured
+                      ? 'bg-amber-500 hover:bg-amber-600 focus:ring-amber-400 text-white'
+                      : inputValue.trim() && !isSubmitting && !isScrubbing
+                        ? 'bg-blue-500 hover:bg-blue-600 text-white focus:ring-blue-400 shadow-lg'
+                        : 'bg-gray-200 text-gray-400 cursor-not-allowed'
+                  }`}
+                  title="Send message"
+                  aria-label="Send message"
+                >
+                  {isSubmitting || isScrubbing ? (
+                    <div className="w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin"></div>
+                  ) : !isProviderConfigured ? (
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+                    </svg>
+                  ) : (
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+                    </svg>
+                  )}
+                </button>
+              </div>
+            </div>
+          </form>
+          
+          {/* Secondary Actions Row */}
+          <div className="flex items-center justify-between mt-3 text-xs text-slate-500">
+            {/* Left: Attachment button */}
+            <div className="flex items-center space-x-3">
               <input
                 ref={fileInputRef}
                 type="file"
@@ -726,97 +785,60 @@ export const ChatAreaV2: React.FC = () => {
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="p-3 bg-blue-500 text-white hover:bg-blue-600 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-blue-400 focus:ring-offset-2"
+                className="flex items-center space-x-2 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-slate-800 border border-slate-300 rounded-lg transition-all focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-1 font-medium"
                 title="Attach files"
               >
-                📎
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
+                </svg>
+                <span className="text-sm font-medium">Attach</span>
+                {attachments.length > 0 && (
+                  <span className="bg-blue-500 text-white px-2 py-0.5 rounded-full text-xs font-bold ml-1">
+                    {attachments.length}
+                  </span>
+                )}
               </button>
-            </div>
-            
-            <div className="flex-1">
-              <textarea 
-                value={inputValue}
-                onChange={(e) => setInputValue(e.target.value)}
-                onKeyDown={handleKeyDown}
-                placeholder={
-                  !isProviderConfigured 
-                    ? `Configure ${getProviderDisplayName(currentChat.modelProvider)} API key to start chatting...`
-                    : "Type your message here..."
-                } 
-                className={`w-full px-4 py-3 bg-white border rounded-lg text-slate-600 placeholder-slate-400 resize-none focus:outline-none focus:ring-2 focus:border-transparent ${
-                  !isProviderConfigured 
-                    ? 'border-amber-300 bg-amber-50' 
-                    : 'border-gray-300 focus:ring-slate-400'
-                }`}
-                rows={3}
-                disabled={isSubmitting || isScrubbing || !isProviderConfigured}
-              />
-            </div>
-            <div className="flex items-end space-x-3">
-              {/* Scrub Button */}
+              
+              {/* Scrub control */}
               <button
                 type="button"
                 onClick={handleScrubDraft}
                 disabled={!inputValue.trim() || isSubmitting || !isProviderConfigured}
-                className={`px-3 py-1 text-sm rounded-md transition-colors mr-2 ${
+                className={`flex items-center space-x-2 px-3 py-2 rounded-lg transition-all focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-1 font-medium ${
                   !isProviderConfigured
-                    ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                    : 'bg-blue-50 text-blue-600 hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500'
+                    ? 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200'
+                    : inputValue.trim() && !isSubmitting && !isScrubbing
+                      ? 'bg-blue-100 hover:bg-blue-200 text-blue-700 hover:text-blue-800 border border-blue-300'
+                      : 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200'
                 }`}
+                title="Scrub message for privacy"
               >
                 {isSubmitting || isScrubbing ? (
-                  <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                  <div className="w-4 h-4 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
                 ) : (
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
                   </svg>
                 )}
-                <span>Scrub</span>
-              </button>
-              
-              {/* Send Button */}
-              <button 
-                type="submit"
-                disabled={!inputValue.trim() || isSubmitting || isScrubbing || !isProviderConfigured}
-                className={`px-6 py-3 text-white rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 ${
-                  !isProviderConfigured
-                    ? 'bg-amber-500 hover:bg-amber-600 focus:ring-amber-400'
-                    : 'bg-slate-600 hover:bg-slate-700 focus:ring-slate-400 disabled:bg-slate-400 disabled:cursor-not-allowed'
-                }`}
-              >
-                {isSubmitting || isScrubbing ? (
-                  <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                ) : !isProviderConfigured ? (
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
-                  </svg>
-                ) : (
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
-                  </svg>
-                )}
+                <span className="text-sm font-medium">Scrub</span>
               </button>
             </div>
-          </form>
-          
-          {/* Input Status Bar */}
-          <div className="flex items-center justify-between mt-2 text-xs text-slate-400">
-            <div className="flex items-center space-x-4">
-              <span>Press Enter to send, Shift+Enter for new line</span>
-              <span>•</span>
-              <span>{inputValue.length} / 4000 characters</span>
-            </div>
-            <div className="flex items-center space-x-2">
-              <div className={`w-2 h-2 rounded-full ${
-                isSubmitting ? 'bg-yellow-500' : 
-                isScrubbing ? 'bg-blue-500' :
-                !isProviderConfigured ? 'bg-amber-500' : 'bg-green-500'
-              }`}></div>
-              <span>
-                {isSubmitting ? 'Sending...' : 
-                 isScrubbing ? 'Scrubbing...' :
-                 !isProviderConfigured ? 'API Key Required' : 'Ready'}
-              </span>
+            
+            {/* Right: Status and help */}
+            <div className="flex items-center space-x-3">
+              <span className="text-slate-400">Press Enter to send, Shift+Enter for new line</span>
+              <div className="flex items-center space-x-2">
+                <div className={`w-2 h-2 rounded-full ${
+                  isSubmitting ? 'bg-yellow-500' : 
+                  isScrubbing ? 'bg-blue-500' :
+                  !isProviderConfigured ? 'bg-amber-500' : 'bg-green-500'
+                }`}></div>
+                <span className="text-slate-500">
+                  {isSubmitting ? 'Sending...' : 
+                   isScrubbing ? 'Scrubbing...' :
+                   !isProviderConfigured ? 'API Key Required' : 'Ready'}
+                </span>
+              </div>
             </div>
           </div>
         </div>

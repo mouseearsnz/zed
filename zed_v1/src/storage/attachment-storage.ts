@@ -16,9 +16,39 @@ export interface AttachmentSettings {
  * Follows the same patterns as BrowserStorage and SecureStorage
  */
 export class AttachmentStorage {
-  private static readonly ATTACHMENTS_KEY = 'zed_attachments';
-  private static readonly ATTACHMENT_CACHE_KEY = 'zed_attachment_cache';
+  private static readonly CACHE_KEY = 'zed_attachments';
   private static readonly SETTINGS_KEY = 'zed_attachment_settings';
+
+  /**
+   * UTF-8 safe base64 encoding helpers
+   * btoa() fails on Unicode characters - these helpers work with all UTF-8 characters
+   */
+  private static base64EncodeUtf8(str: string): string {
+    try {
+      // Use TextEncoder for proper UTF-8 encoding
+      const encoder = new TextEncoder();
+      const data = encoder.encode(str);
+      return btoa(String.fromCharCode(...data));
+    } catch (error) {
+      console.error('Base64 encoding failed:', error);
+      // Fallback to encodeURIComponent for problematic characters
+      return btoa(encodeURIComponent(str));
+    }
+  }
+
+  private static base64DecodeUtf8(str: string): string {
+    try {
+      // Use TextDecoder for proper UTF-8 decoding
+      const decoder = new TextDecoder();
+      const binaryString = atob(str);
+      const data = Uint8Array.from(binaryString, c => c.charCodeAt(0));
+      return decoder.decode(data);
+    } catch (error) {
+      console.error('Base64 decoding failed:', error);
+      // Fallback to decodeURIComponent for problematic characters
+      return decodeURIComponent(atob(str).split('').map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)).join(''));
+    }
+  }
 
   /**
    * Default settings for attachment storage
@@ -143,10 +173,11 @@ export class AttachmentStorage {
       await AttachmentStorage.cleanCache(cache, settings);
       
       // Store in secure storage (encrypted)
+      // btoa() fails on Unicode characters - use UTF-8 safe encoding
       const apiKeys = await SecureStorage.getApiKeys();
       await SecureStorage.storeApiKeys({
         ...apiKeys,
-        [`attachment_cache_${attachmentId}`]: btoa(JSON.stringify(cache[attachmentId]))
+        [`attachment_cache_${attachmentId}`]: AttachmentStorage.base64EncodeUtf8(JSON.stringify(cache[attachmentId]))
       });
     } catch (error) {
       console.error('Failed to save extracted text:', error);
@@ -171,7 +202,8 @@ export class AttachmentStorage {
         return null;
       }
 
-      const parsed = JSON.parse(atob(cachedData));
+      // btoa() fails on Unicode characters - use UTF-8 safe decoding
+      const parsed = JSON.parse(AttachmentStorage.base64DecodeUtf8(cachedData));
       
       // Check if expired
       const cacheAge = new Date().getTime() - new Date(parsed.timestamp).getTime();
