@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useChatContext } from '../contexts/ChatContext';
 import { useApiKeys } from '../hooks/useApiKeys';
-import { usePrivacyScrubber } from '../hooks/usePrivacyScrubber';
+import { usePrivacyScrubber, scrubWithCustomPhrases } from '../hooks/usePrivacyScrubber';
 import { ModelProvider } from '../types';
 import { ModelFactoryV2 } from '../services/model-factory-v2';
 import { PrivacyPreviewModal } from './privacy/PrivacyPreviewModal';
@@ -373,17 +373,6 @@ export const ChatAreaV2: React.FC = () => {
       setAttachments([]);
       
       // Continue with sending
-      if (showPreview && result.spans.length > 0) {
-        setIsSubmitting(false);
-        return; // Wait for user confirmation in preview modal
-      }
-      
-      console.log('=== SEND MESSAGE WITH ATTACHMENTS ===');
-      console.log('Original text:', result.original);
-      console.log('Sanitized text:', result.sanitised);
-      console.log('Redactions:', result.spans.length);
-      console.log('Scrubbed attachments:', scrubbedAttachmentTexts.length);
-      console.log('==================================');
       
       await sendSanitizedMessage(result);
       return; // Skip the regular text-only flow
@@ -404,26 +393,11 @@ export const ChatAreaV2: React.FC = () => {
         return;
       }
 
-      // Step 2: If preview is enabled and there are redactions, show preview modal
-      if (showPreview && result.spans.length > 0) {
-        setIsSubmitting(false);
-        return; // Wait for user confirmation in the preview modal
-      }
-
-      // Step 3: Proceed with sending the sanitized message
-      console.log('=== SEND MESSAGE (NO PREVIEW) ===');
-      console.log('Original text:', result.original);
-      console.log('Sanitized text:', result.sanitised);
-      console.log('Redactions:', result.spans);
-      console.log('Number of redactions:', result.spans.length);
       console.log('==================================');
       
       await sendSanitizedMessage(result);
       
-    } catch (error) {
-      console.error('Failed to send message:', error);
-      setErrorMessage('Failed to send message. Please try again.');
-      setTimeout(() => setErrorMessage(''), 5000);
+    } finally {
       setIsSubmitting(false);
     }
   };
@@ -489,11 +463,13 @@ export const ChatAreaV2: React.FC = () => {
     if (!scrubberResult) return;
     
     // Log for development/testing
-    console.log('=== SEND SANITIZED MESSAGE ===');
+    console.log('=== SEND MESSAGE (WITH CUSTOM PHRASES) ===');
     console.log('Original text:', scrubberResult.original);
     console.log('Sanitized text:', scrubberResult.sanitised);
-    console.log('Redactions:', scrubberResult.spans);
-    console.log('Number of redactions:', scrubberResult.spans.length);
+    console.log('Redactions:', scrubberResult.spans.length);
+    console.log('==================================');
+    
+    await sendSanitizedMessage(scrubberResult);
     console.log('================================');
     
     // Close the modal immediately for snappy UX

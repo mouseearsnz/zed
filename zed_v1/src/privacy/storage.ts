@@ -1,5 +1,5 @@
-import { PrivacySettings, PrivacyStorage as PrivacyStorageType } from './types';
-import { DEFAULT_PRIVACY_SETTINGS, PRIVACY_STORAGE_KEY } from './defaults';
+import { PrivacySettings, PrivacyStorage as PrivacyStorageType, CustomPhraseRule } from './types';
+import { DEFAULT_PRIVACY_SETTINGS, PRIVACY_STORAGE_KEY, CUSTOM_PHRASE_STORAGE_KEY } from './defaults';
 
 export class PrivacyStorageManager {
   private static instance: PrivacyStorageManager;
@@ -19,6 +19,7 @@ export class PrivacyStorageManager {
 
   private load(): void {
     try {
+      // Load main privacy settings
       const stored = localStorage.getItem(PRIVACY_STORAGE_KEY);
       if (stored) {
         const parsed = JSON.parse(stored) as PrivacyStorageType;
@@ -44,9 +45,19 @@ export class PrivacyStorageManager {
           }
         };
       }
+
+      // Load custom phrase rules
+      const customStored = localStorage.getItem(CUSTOM_PHRASE_STORAGE_KEY);
+      if (customStored) {
+        const customParsed = JSON.parse(customStored) as CustomPhraseRule[];
+        this.settings.customPhrases = Array.isArray(customParsed) ? customParsed : [];
+      } else {
+        this.settings.customPhrases = [];
+      }
     } catch (error) {
       console.error('Failed to load privacy settings:', error);
       this.settings = DEFAULT_PRIVACY_SETTINGS;
+      this.settings.customPhrases = [];
     }
   }
 
@@ -58,12 +69,15 @@ export class PrivacyStorageManager {
       };
       localStorage.setItem(PRIVACY_STORAGE_KEY, JSON.stringify(storageData));
       
-      // Dispatch custom event for React hooks to listen to
-      window.dispatchEvent(new CustomEvent('privacy-settings-changed'));
+      // Save custom phrase rules separately
+      if (this.settings.customPhrases) {
+        localStorage.setItem(CUSTOM_PHRASE_STORAGE_KEY, JSON.stringify(this.settings.customPhrases));
+      }
     } catch (error) {
       console.error('Failed to save privacy settings:', error);
       throw new Error('Failed to save privacy settings');
     }
+    window.dispatchEvent(new CustomEvent('privacy-settings-changed'));
   }
 
   getSettings(): PrivacySettings {
@@ -99,7 +113,7 @@ export class PrivacyStorageManager {
     }
   }
 
-  async updateRule(ruleId: string, updates: Partial<import('./types').PrivacyRule>): Promise<void> {
+  async updateRule(ruleId: string, updates: Partial<PrivacyRule>): Promise<void> {
     const ruleIndex = this.settings.rules.findIndex(rule => rule.id === ruleId);
     if (ruleIndex > -1) {
       this.settings.rules[ruleIndex] = {
@@ -108,6 +122,43 @@ export class PrivacyStorageManager {
       };
       await this.save();
     }
+  }
+
+  // Custom phrase management methods
+  async addCustomPhrase(rule: Omit<CustomPhraseRule, 'id' | 'createdAt' | 'updatedAt'>): Promise<void> {
+    const now = new Date().toISOString();
+    const newRule: CustomPhraseRule = {
+      ...rule,
+      id: crypto.randomUUID(),
+      createdAt: now,
+      updatedAt: now
+    };
+    
+    this.settings.customPhrases = [...(this.settings.customPhrases || []), newRule];
+    await this.save();
+  }
+
+  async updateCustomPhrase(id: string, updates: Partial<CustomPhraseRule>): Promise<void> {
+    const index = this.settings.customPhrases?.findIndex(rule => rule.id === id);
+    if (index !== undefined && index > -1) {
+      this.settings.customPhrases[index] = {
+        ...this.settings.customPhrases[index],
+        ...updates,
+        updatedAt: new Date().toISOString()
+      };
+      await this.save();
+    }
+  }
+
+  async deleteCustomPhrase(id: string): Promise<void> {
+    if (this.settings.customPhrases) {
+      this.settings.customPhrases = this.settings.customPhrases.filter(rule => rule.id !== id);
+      await this.save();
+    }
+  }
+
+  getCustomPhrases(): CustomPhraseRule[] {
+    return this.settings.customPhrases || [];
   }
 
   async resetToDefaults(): Promise<void> {

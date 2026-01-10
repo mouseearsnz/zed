@@ -419,7 +419,7 @@ describe('PrivacyScrubber', () => {
       const result = await scrubber.scrub(longText);
       
       expect(result.spans.length).toBe(1000);
-      expect(result.sanitised).split('[EMAIL]').length - 1).toBe(1000);
+      expect(result.sanitised.split('[EMAIL]').length - 1).toBe(1000);
     });
   });
 });

@@ -91,6 +91,16 @@ export class PrivacyScrubber {
     const { sanitised, spans } = this.applyReplacements(text, tokenisedSpans, settings);
 
     if (this.DEBUG_SCRUBBER) {
+      console.log('\n=== ALLOWLIST DEBUG ===');
+      console.log('Original allowlist:', settings.allowlist);
+      console.log('Custom phrases allowlist:', settings.customPhrases?.filter(p => p.listType === 'allow' && p.enabled));
+      console.log('Custom phrases blocklist:', settings.customPhrases?.filter(p => p.listType === 'block' && p.enabled));
+      console.log('Original text:', `"${text}"`);
+      console.log('Sanitised text:', `"${sanitised}"`);
+      console.log('=== END ALLOWLIST DEBUG ===\n');
+    }
+
+    if (this.DEBUG_SCRUBBER) {
       console.log('\n=== FINAL RESULT ===');
       console.log('Sanitised text:', `"${sanitised}"`);
       console.log('Spans:', spans.map(s => ({
@@ -119,6 +129,55 @@ export class PrivacyScrubber {
 
     if (this.DEBUG_SCRUBBER) {
       console.log('\n--- PHASE 1: COLLECTING MATCHES ---');
+      console.log('Custom blocklist phrases:', settings.customPhrases?.filter(p => p.listType === 'block' && p.enabled));
+    }
+
+    // Also check custom blocklist phrases
+    if (this.DEBUG_SCRUBBER && settings.customPhrases) {
+      const allBlocklistPhrases = settings.customPhrases.filter(p => p.listType === 'block');
+      const enabledBlocklistPhrases = allBlocklistPhrases.filter(p => p.enabled);
+      const nonEmptyBlocklistPhrases = enabledBlocklistPhrases.filter(p => {
+        const trimmed = p.phrase.trim();
+        const isEmpty = trimmed === '';
+        if (this.DEBUG_SCRUBBER && isEmpty) {
+          console.log(`FILTERING OUT EMPTY PHRASE: "${p.phrase}" -> "${trimmed}"`);
+        }
+        return !isEmpty;
+      });
+      console.log('All blocklist phrases:', allBlocklistPhrases);
+      console.log('Enabled blocklist phrases:', enabledBlocklistPhrases);
+      console.log('Non-empty blocklist phrases:', nonEmptyBlocklistPhrases);
+      
+      for (const phrase of nonEmptyBlocklistPhrases) {
+        const regex = this.createCustomPhraseRegex(phrase.phrase, phrase.matchType);
+        let match;
+        while ((match = regex.exec(text)) !== null) {
+          if (this.DEBUG_SCRUBBER) {
+            console.log(`CUSTOM BLOCKLIST MATCH: phrase="${phrase.phrase}" matchType="${phrase.matchType}" start=${match.index} end=${match.index + match[0].length} text="${match[0]}"`);
+          }
+          
+          matches.push({
+            start: match.index,
+            end: match.index + match[0].length,
+            text: match[0],
+            rule: {
+              id: phrase.id,
+              type: 'CUSTOM_BLOCKLIST' as PrivacyType,
+              pattern: phrase.phrase,
+              caseInsensitive: phrase.matchType === 'ci',
+              priority: 1,
+              category: undefined,
+              name: phrase.name,
+              description: phrase.phrase,
+              enabled: phrase.enabled
+            },
+            type: 'CUSTOM_BLOCKLIST' as PrivacyType,
+            rawMatch: match[0],
+            normalizedKey: phrase.phrase.toLowerCase(),
+            matchedText: match[0]
+          });
+        }
+      }
     }
 
     for (const rule of settings.rules.filter(r => r.enabled)) {
@@ -148,7 +207,7 @@ export class PrivacyScrubber {
           }
           
           // Check allowlist (case-insensitive)
-          if (this.isAllowlisted(matchedText, settings.allowlist)) {
+          if (this.isAllowlisted(matchedText, settings.allowlist, settings.customPhrases)) {
             if (this.DEBUG_SCRUBBER) console.log(`  -> REJECTED: allowlisted`);
             continue;
           }
@@ -460,11 +519,84 @@ export class PrivacyScrubber {
   }
 
   /**
+   * Create regex for custom phrase based on match type
+   */
+  private createCustomPhraseRegex(phrase: string, matchType: string): RegExp {
+    switch (matchType) {
+      case 'ci':
+        return new RegExp(phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+      case 'exact':
+        return new RegExp('^' + phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'gi');
+      case 'whole_word':
+        return new RegExp('\\b' + phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'gi');
+      case 'regex':
+        return new RegExp(phrase, 'gi');
+      default:
+        return new RegExp(phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+    }
+  }
+
+  /**
+   * Check if text matches a custom phrase based on match type
+   */
+  private matchesCustomPhrase(text: string, phrase: string, matchType: string): boolean {
+    switch (matchType) {
+      case 'ci':
+        return text.toLowerCase() === phrase.toLowerCase();
+      case 'exact':
+        const exactRegex = new RegExp('^' + phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i');
+        return exactRegex.test(text);
+      case 'whole_word':
+        const wordRegex = new RegExp('\\b' + phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i');
+        return wordRegex.test(text);
+      case 'regex':
+        try {
+          const regex = new RegExp(phrase, 'i');
+          return regex.test(text);
+        } catch {
+          return false;
+        }
+      default:
+        return text.toLowerCase() === phrase.toLowerCase();
+    }
+  }
+
+  /**
    * Check if text is allowlisted
    */
-  private isAllowlisted(text: string, allowlist: string[]): boolean {
+  private isAllowlisted(text: string, allowlist: string[], customPhrases?: any[]): boolean {
     const normalized = text.toLowerCase().trim();
-    return allowlist.some(entry => entry === normalized);
+    
+    if (this.DEBUG_SCRUBBER) {
+      console.log(`[ALLOWLIST_CHECK] Checking: "${normalized}"`);
+      console.log(`[ALLOWLIST_CHECK] Old allowlist:`, allowlist);
+      console.log(`[ALLOWLIST_CHECK] Custom phrases:`, customPhrases?.filter(p => p.listType === 'allow' && p.enabled));
+    }
+    
+    // Check old allowlist
+    if (allowlist.some(entry => entry === normalized)) {
+      if (this.DEBUG_SCRUBBER) console.log(`[ALLOWLIST_CHECK] ✓ MATCHED in old allowlist`);
+      return true;
+    }
+    
+    // Check custom phrases allowlist
+    if (customPhrases) {
+      const allowlistPhrases = customPhrases.filter(phrase => phrase.listType === 'allow' && phrase.enabled);
+      if (this.DEBUG_SCRUBBER) console.log(`[ALLOWLIST_CHECK] Checking ${allowlistPhrases.length} custom allowlist phrases`);
+      
+      const match = allowlistPhrases.some(phrase => {
+        const phraseText = phrase.phrase.toLowerCase().trim();
+        const matches = this.matchesCustomPhrase(normalized, phraseText, phrase.matchType);
+        if (this.DEBUG_SCRUBBER) console.log(`[ALLOWLIST_CHECK] Checking against "${phraseText}" (${phrase.matchType}): ${matches}`);
+        return matches;
+      });
+      
+      if (this.DEBUG_SCRUBBER) console.log(`[ALLOWLIST_CHECK] ${match ? '✓ MATCHED' : '✗ NO MATCH'} in custom allowlist`);
+      return match;
+    }
+    
+    if (this.DEBUG_SCRUBBER) console.log(`[ALLOWLIST_CHECK] ✗ NOT ALLOWLISTED`);
+    return false;
   }
 
   /**

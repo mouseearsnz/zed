@@ -1,5 +1,19 @@
 // Core types for Privacy Scrubber v1
 
+export type ListType = "allow" | "block";
+export type MatchType = "ci" | "exact" | "whole_word" | "regex";
+
+export interface CustomPhraseRule {
+  id: string;
+  listType: ListType;
+  name: string;       // CUSTOM, CUSTOM_1...
+  phrase: string;
+  matchType: MatchType; // default "ci"
+  enabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export type PrivacyType = 
   | 'API_KEY' | 'BEARER_TOKEN' | 'PASSWORD' | 'PRIVATE_KEY' | 'SSH_PRIVATE_KEY' | 'TWO_FA_CODE'
   | 'CREDIT_CARD' | 'BANK_ACCOUNT' | 'IRD_NUMBER' | 'PASSPORT' | 'PAYMENT_REF'
@@ -35,6 +49,44 @@ export interface ScrubberResult {
   original: string;
   sanitised: string;
   spans: RedactionSpan[];
+}
+
+export type ScrubResult = {
+  text: string;
+  redactionsApplied: number;
+  breakdown?: Record<string, number>;
+};
+
+export interface PrivacySettings {
+  enabledGlobally: boolean;
+  rulesCount: number;
+  enabledRules: string[];
+  allowlist: string[];
+  categories: PrivacyCategories;
+  customPhrases?: CustomPhraseRule[];
+}
+
+// Helper: generate default CUSTOM name
+export function generateNextCustomName(existing: CustomPhraseRule[], listType: "allow" | "block"): string {
+  // Consider only existing item names matching: CUSTOM or CUSTOM_<number>
+  const existingNames = existing
+    .filter(rule => rule.listType === listType)
+    .map(rule => rule.name);
+  
+  const customNumbers = existingNames
+    .filter(name => name.startsWith('CUSTOM_'))
+    .map(name => parseInt(name.split('_')[1]))
+    .filter(num => !isNaN(num));
+  
+  const maxNumber = customNumbers.length > 0 ? Math.max(...customNumbers) : 0;
+  
+  // If CUSTOM unused → return CUSTOM
+  if (!existingNames.includes('CUSTOM')) {
+    return 'CUSTOM';
+  }
+  
+  // Else return next available suffix (CUSTOM_1, CUSTOM_2, …)
+  return `CUSTOM_${maxNumber + 1}`;
 }
 
 export interface PrivacyCategories {

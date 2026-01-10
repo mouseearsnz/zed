@@ -1,4 +1,6 @@
-import { PrivacySettings, PrivacyRule, PrivacyCategories } from './types';
+import { PrivacySettings, PrivacyRule, PrivacyCategories, CustomPhraseRule } from './types';
+
+export const CUSTOM_PHRASE_STORAGE_KEY = 'zed_custom_phrase_rules_v1';
 
 // 🔴 Tier 1 — Secrets & Credentials (Highest Priority)
 const tier1Rules: PrivacyRule[] = [

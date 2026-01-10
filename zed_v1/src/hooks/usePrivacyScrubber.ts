@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect } from 'react';
 import { privacyScrubber } from '../privacy/scrubber';
+import { scrubWithCustomPhrases } from '../privacy/custom-scrubber';
 import { ScrubberResult, PrivacySettings } from '../privacy/types';
 import { PrivacyStorageManager } from '../privacy/storage';
 
@@ -18,6 +19,7 @@ interface PrivacyScrubberActions {
   editMessage: () => void;
   getSettings: () => PrivacySettings;
   reopenPreview: () => void;
+  scrubWithCustomPhrases: typeof scrubWithCustomPhrases;
 }
 
 export function usePrivacyScrubber(): PrivacyScrubberState & PrivacyScrubberActions {
@@ -134,6 +136,7 @@ export function usePrivacyScrubber(): PrivacyScrubberState & PrivacyScrubberActi
     cancelSend,
     editMessage,
     getSettings,
-    reopenPreview
+    reopenPreview,
+    scrubWithCustomPhrases
   };
 }
