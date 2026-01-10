@@ -12,7 +12,7 @@ import { ExtractorRegistry } from '../services/ExtractorRegistry';
 import { AttachmentStorage, AttachmentSettings } from '../storage/attachment-storage';
 
 export const ChatAreaV2: React.FC = () => {
-  const { currentChat, addMessage, createNewChat, selectChat, updateModelProvider } = useChatContext();
+  const { currentChat, addMessage, createNewChat, selectChat, updateModelProvider, isLoading, chats } = useChatContext();
   const { isConfigured, getApiKey } = useApiKeys();
   const {
     isScrubbing,
@@ -44,18 +44,69 @@ export const ChatAreaV2: React.FC = () => {
     AttachmentStorage.getSettings().then(setAttachmentSettings);
   }, []);
 
+  // Listen for privacy settings changes to re-scrub attachments
+  useEffect(() => {
+    const handlePrivacySettingsChange = async () => {
+      console.log('🔄 Privacy settings changed, checking attachments for re-scrubbing');
+      
+      // Re-scrub all scrubbed attachments
+      const attachmentsToReScrub = attachments.filter(att => 
+        att.status === 'scrubbed' && att.extractResult?.originalText
+      );
+      
+      if (attachmentsToReScrub.length > 0) {
+        console.log(`🧹 Re-scrubbing ${attachmentsToReScrub.length} attachments with new settings`);
+        
+        for (const attachment of attachmentsToReScrub) {
+          try {
+            if (attachment.extractResult?.originalText) {
+              const scrubResult = await scrubText(attachment.extractResult.originalText);
+              if (scrubResult) {
+                const updatedAttachment = {
+                  ...attachment,
+                  scrubResult: scrubResult.sanitised,
+                  status: scrubResult.spans.length > 0 ? 'scrubbed' as AttachmentStatus : 'parsed' as AttachmentStatus
+                };
+                
+                setAttachments(prev => prev.map(a => 
+                  a.id === attachment.id ? updatedAttachment : a
+                ));
+                
+                console.log(`✅ Re-scrubbed attachment: ${attachment.name}`, {
+                  redactionsFound: scrubResult.spans.length,
+                  newStatus: updatedAttachment.status
+                });
+              }
+            }
+          } catch (error) {
+            console.error(`❌ Failed to re-scrub attachment ${attachment.name}:`, error);
+          }
+        }
+      }
+    };
+
+    window.addEventListener('privacy-settings-changed', handlePrivacySettingsChange);
+    return () => window.removeEventListener('privacy-settings-changed', handlePrivacySettingsChange);
+  }, [attachments, scrubText]);
+
   // Auto-scroll to bottom when new messages are added
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [currentChat?.messages]);
 
-  // Auto-create new chat if none exists
+  // Auto-create new chat if none exists (only after loading is complete)
   useEffect(() => {
-    if (!currentChat) {
+    if (!isLoading && !currentChat && chats.length === 0) {
+      console.log('🆕 Creating new chat - no existing chats found');
       const newChat = createNewChat('openai', 'gpt-3.5-turbo');
       selectChat(newChat.id);
+    } else if (!isLoading && !currentChat && chats.length > 0) {
+      console.log('📂 Selecting most recent chat - existing chats found');
+      // Select the most recent chat if no current chat is set
+      const mostRecentChat = chats[0]; // Assuming chats are sorted by most recent
+      selectChat(mostRecentChat.id);
     }
-  }, [currentChat, createNewChat, selectChat]);
+  }, [currentChat, isLoading, chats, createNewChat, selectChat]);
 
   const getProviderDisplayName = (provider: ModelProvider): string => {
     switch (provider) {

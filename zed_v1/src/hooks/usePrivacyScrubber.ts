@@ -38,21 +38,27 @@ export function usePrivacyScrubber(): PrivacyScrubberState & PrivacyScrubberActi
 
   // Listen for privacy settings changes
   useEffect(() => {
-    const handleStorageChange = () => {
-      const currentSettings = getCurrentSettings();
-      setState(prev => ({
-        ...prev,
-        scrubberResult: prev.scrubberResult ? {
-          ...prev.scrubberResult,
-          // Re-scrub original text with new settings if it exists
-          sanitised: prev.scrubberResult?.sanitised || ''
-        } : null
-      }));
+    const handleStorageChange = async () => {
+      console.log('🔄 Privacy settings changed, re-scrubbing content');
+      if (state.originalText && state.scrubberResult) {
+        try {
+          // Re-scrub the original text with new settings
+          const newResult = await privacyScrubber.scrub(state.originalText);
+          setState(prev => ({
+            ...prev,
+            scrubberResult: newResult,
+            showPreview: privacyScrubber.getSettings().previewBeforeSend && newResult.spans.length > 0
+          }));
+          console.log('✅ Content re-scrubbed with new settings');
+        } catch (error) {
+          console.error('❌ Failed to re-scrub content after settings change:', error);
+        }
+      }
     };
 
     window.addEventListener('privacy-settings-changed', handleStorageChange);
     return () => window.removeEventListener('privacy-settings-changed', handleStorageChange);
-  }, [getCurrentSettings]);
+  }, [state.originalText, state.scrubberResult]);
 
   const scrubText = useCallback(async (text: string): Promise<ScrubberResult | null> => {
     setState(prev => ({ 
