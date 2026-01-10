@@ -204,6 +204,12 @@ export const ChatAreaV2: React.FC = () => {
               redactionCategories: getRedactionCategories(scrubResult.spans)
             });
             
+            // Always show preview for attachments, regardless of settings
+            if (scrubResult.spans.length > 0) {
+              console.log('📋 Opening preview for attachment with redactions');
+              reopenPreview();
+            }
+            
             const scrubbedAttachment = {
               ...updatedAttachment,
               scrubResult: scrubResult.sanitised,
@@ -364,98 +370,79 @@ export const ChatAreaV2: React.FC = () => {
       console.log('🧹 Final scrubbing results:', {
         characterCountBefore: combinedMessage.length,
         characterCountAfter: result.sanitised.length,
-        redactionsDetected: result.spans.length,
         redactionCategories: getRedactionCategories(result.spans)
       });
-      console.log('=== FINAL MESSAGE PROCESSING COMPLETE ===');
-
-      // Clear attachments after successful processing
-      setAttachments([]);
       
-      // Continue with sending
-      
+      // Continue with sending the scrubbed message
       await sendSanitizedMessage(result);
-      return; // Skip the regular text-only flow
-    }
-
-    setIsSubmitting(true);
-    setErrorMessage('');
-    
-    try {
-      // Step 1: Scrub the user input
+    } else {
+      // No attachments, just scrub the user input
       const result = await scrubText(inputValue.trim());
       
       if (!result) {
-        // Scrubbing failed
+        console.log('❌ Message scrubbing failed');
         setErrorMessage(scrubberError || 'Failed to process message for privacy protection.');
         setTimeout(() => setErrorMessage(''), 5000);
         setIsSubmitting(false);
         return;
       }
-
-      console.log('==================================');
       
       await sendSanitizedMessage(result);
-      
-    } finally {
-      setIsSubmitting(false);
     }
+    
+    setIsSubmitting(false);
   };
 
   const sendSanitizedMessage = async (scrubberResult: ScrubberResult) => {
     if (!currentChat) return;
-
+    
     try {
-      // Add user message with sanitized content (for local display and API consistency)
-      await addMessage(currentChat.id, {
+      const client = ModelFactoryV2.createClient(
+        currentChat.modelProvider,
+        getApiKey(currentChat.modelProvider)
+      );
+      
+      // Add user message
+      addMessage(currentChat.id, {
         role: 'user',
         content: scrubberResult.sanitised,
         modelProvider: currentChat.modelProvider,
-        modelName: currentChat.modelName,
-        // Privacy metadata
-        originalContent: scrubberResult.original,
-        hasRedactions: scrubberResult.spans.length > 0,
-        redactionSpans: scrubberResult.spans.length > 0 ? scrubberResult.spans : undefined
+        modelName: currentChat.modelName
       });
-
-      const sanitizedMessage = scrubberResult.sanitised;
+      
+      // Add temporary AI response
+      addMessage(currentChat.id, {
+        role: 'assistant',
+        content: '...',
+        modelProvider: currentChat.modelProvider,
+        modelName: currentChat.modelName
+      });
+      
+      // Get AI response
+      const messages = [
+        ...currentChat.messages.slice(0, -1), // All messages except the temporary '...'
+        {
+          role: 'user',
+          content: scrubberResult.sanitised
+        }
+      ];
+      
+      const response = await client.sendMessage(messages, getApiKey(currentChat.modelProvider));
+      
+      // Update the temporary message with the actual response
+      addMessage(currentChat.id, {
+        role: 'assistant',
+        content: response,
+        modelProvider: currentChat.modelProvider,
+        modelName: currentChat.modelName
+      });
+      
       setInputValue('');
-
-      // Get API key and create client
-      const apiKey = getApiKey(currentChat.modelProvider);
-      const client = ModelFactoryV2.createClient(currentChat.modelProvider, apiKey);
-
-      try {
-        // Call real OpenAI API with message history (already sanitized)
-        const messageHistory = currentChat.messages.map(msg => ({
-          role: msg.role,
-          content: msg.content
-        })).concat([{ role: 'user', content: sanitizedMessage }]);
-
-        const response = await client.sendMessage(
-          messageHistory,
-          apiKey,
-          { model: currentChat.modelName }
-        );
-
-        // Add the actual response
-        await addMessage(currentChat.id, {
-          role: 'assistant',
-          content: response,
-          modelProvider: currentChat.modelProvider,
-          modelName: currentChat.modelName,
-        });
-      } catch (error) {
-        // Add error message
-        await addMessage(currentChat.id, {
-          role: 'assistant',
-          content: `Error: ${error instanceof Error ? error.message : 'Unknown error occurred'}`,
-          modelProvider: currentChat.modelProvider,
-          modelName: currentChat.modelName,
-        });
-      }
-    } finally {
-      setIsSubmitting(false);
+      setErrorMessage('');
+    } catch (error) {
+      console.error('Error sending message:', error);
+      setErrorMessage('Failed to send message. Please try again.');
+      setTimeout(() => setErrorMessage(''), 5000);
     }
   };
 
@@ -483,12 +470,30 @@ export const ChatAreaV2: React.FC = () => {
   };
 
   const handleScrubDraft = async () => {
+    console.log('🔍 handleScrubDraft called', {
+      hasScrubberResult: !!scrubberResult,
+      inputValue: inputValue.trim(),
+      isSubmitting,
+      isScrubbing,
+      isProviderConfigured,
+      showPreview
+    });
+
+    // Allow reopening preview if we have a previous result, even if input is empty
+    if (scrubberResult && !inputValue.trim() && !isSubmitting && !isScrubbing && isProviderConfigured) {
+      console.log('🔄 Attempting to reopen preview with existing result');
+      reopenPreview();
+      return;
+    }
+
     if (!inputValue.trim() || isSubmitting || isScrubbing || !isProviderConfigured) {
+      console.log('❌ Early return from handleScrubDraft');
       return;
     }
 
     // If we already have a scrubber result for this text, reopen the preview
     if (scrubberResult && scrubberResult.original === inputValue.trim()) {
+      console.log('🔄 Reopening preview for matching text');
       reopenPreview();
       return;
     }
@@ -779,11 +784,11 @@ export const ChatAreaV2: React.FC = () => {
               <button
                 type="button"
                 onClick={handleScrubDraft}
-                disabled={!inputValue.trim() || isSubmitting || !isProviderConfigured}
+                disabled={(!inputValue.trim() && !scrubberResult) || isSubmitting || !isProviderConfigured}
                 className={`flex items-center space-x-2 px-3 py-2 rounded-lg transition-all focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-1 font-medium ${
                   !isProviderConfigured
                     ? 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200'
-                    : inputValue.trim() && !isSubmitting && !isScrubbing
+                    : (inputValue.trim() || scrubberResult) && !isSubmitting && !isScrubbing
                       ? 'bg-blue-100 hover:bg-blue-200 text-blue-700 hover:text-blue-800 border border-blue-300'
                       : 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200'
                 }`}

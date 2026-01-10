@@ -102,8 +102,7 @@ export function usePrivacyScrubber(): PrivacyScrubberState & PrivacyScrubberActi
     setState(prev => ({
       ...prev,
       showPreview: false,
-      scrubberResult: null,
-      originalText: '',
+      // Keep scrubberResult and originalText so preview can be reopened
       error: null
     }));
   }, []);
@@ -121,13 +120,25 @@ export function usePrivacyScrubber(): PrivacyScrubberState & PrivacyScrubberActi
   }, []);
 
   const reopenPreview = useCallback(() => {
-    if (state.scrubberResult && state.originalText) {
-      setState(prev => ({
-        ...prev,
-        showPreview: true
-      }));
-    }
-  }, [state.scrubberResult, state.originalText]);
+    console.log('🔄 reopenPreview called');
+    setState(prev => {
+      console.log('🔄 reopenPreview state check', {
+        hasScrubberResult: !!prev.scrubberResult,
+        hasOriginalText: !!prev.originalText,
+        currentShowPreview: prev.showPreview
+      });
+      
+      if (prev.scrubberResult && prev.originalText) {
+        console.log('✅ Opening preview');
+        return {
+          ...prev,
+          showPreview: true
+        };
+      }
+      console.log('❌ Cannot open preview - missing data');
+      return prev;
+    });
+  }, []);
 
   return {
     ...state,

@@ -1,5 +1,7 @@
 **Test string:
 **
+
+Peter Larsen
 === TIER 1: Secrets & Credentials ===
 High entropy token (should match API_KEY high entropy): AbCdEfGhIjKlMnOpQrStUvWxYz0123456789+/AB==
 OpenAI key (should match API_KEY): sk-ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwx012345
