@@ -19,6 +19,7 @@ interface PrivacyScrubberActions {
   editMessage: () => void;
   getSettings: () => PrivacySettings;
   reopenPreview: () => void;
+  clearScrubberResult: () => void;
   scrubWithCustomPhrases: typeof scrubWithCustomPhrases;
 }
 
@@ -107,6 +108,16 @@ export function usePrivacyScrubber(): PrivacyScrubberState & PrivacyScrubberActi
     }));
   }, []);
 
+  const clearScrubberResult = useCallback(() => {
+    setState(prev => ({
+      ...prev,
+      showPreview: false,
+      scrubberResult: null,
+      originalText: '',
+      error: null
+    }));
+  }, []);
+
   const editMessage = useCallback(() => {
     setState(prev => ({
       ...prev,
@@ -148,6 +159,7 @@ export function usePrivacyScrubber(): PrivacyScrubberState & PrivacyScrubberActi
     editMessage,
     getSettings,
     reopenPreview,
+    clearScrubberResult,
     scrubWithCustomPhrases
   };
 }

@@ -24,7 +24,8 @@ export const ChatAreaV2: React.FC = () => {
     confirmSend,
     cancelSend,
     editMessage,
-    reopenPreview
+    reopenPreview,
+    clearScrubberResult
   } = usePrivacyScrubber();
 
   const [inputValue, setInputValue] = useState('');
@@ -33,6 +34,7 @@ export const ChatAreaV2: React.FC = () => {
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [isExtracting, setIsExtracting] = useState(false);
   const [attachmentSettings, setAttachmentSettings] = useState<AttachmentSettings | null>(null);
+  const [currentScrubberAttachmentId, setCurrentScrubberAttachmentId] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const extractorRegistry = new ExtractorRegistry();
@@ -204,6 +206,9 @@ export const ChatAreaV2: React.FC = () => {
               redactionCategories: getRedactionCategories(scrubResult.spans)
             });
             
+            // Track which attachment this scrubber result came from
+            setCurrentScrubberAttachmentId(attachment.id);
+            
             // Always show preview for attachments, regardless of settings
             if (scrubResult.spans.length > 0) {
               console.log('📋 Opening preview for attachment with redactions');
@@ -250,6 +255,13 @@ export const ChatAreaV2: React.FC = () => {
   };
 
   const removeAttachment = (id: string) => {
+    // If this attachment generated the current scrubber result, clear the preview completely
+    if (currentScrubberAttachmentId === id) {
+      console.log('🗑️ Clearing scrubber preview for removed attachment');
+      clearScrubberResult();
+      setCurrentScrubberAttachmentId(null);
+    }
+    
     setAttachments(prev => prev.filter(att => att.id !== id));
   };
 
@@ -439,6 +451,8 @@ export const ChatAreaV2: React.FC = () => {
       
       setInputValue('');
       setErrorMessage('');
+      // Clear attachment tracking since message was sent
+      setCurrentScrubberAttachmentId(null);
     } catch (error) {
       console.error('Error sending message:', error);
       setErrorMessage('Failed to send message. Please try again.');
@@ -497,6 +511,9 @@ export const ChatAreaV2: React.FC = () => {
       reopenPreview();
       return;
     }
+
+    // Clear attachment tracking since we're scrubbing new text input
+    setCurrentScrubberAttachmentId(null);
 
     setIsSubmitting(true);
     setErrorMessage('Scrubbing message...');
