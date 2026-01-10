@@ -68,25 +68,33 @@ export interface PrivacySettings {
 
 // Helper: generate default CUSTOM name
 export function generateNextCustomName(existing: CustomPhraseRule[], listType: "allow" | "block"): string {
-  // Consider only existing item names matching: CUSTOM or CUSTOM_<number>
+  // Consider only existing item names matching the correct prefix for this listType
+  const prefix = listType === 'allow' ? 'ALLOW' : 'CUSTOM';
+  
   const existingNames = existing
     .filter(rule => rule.listType === listType)
-    .map(rule => rule.name);
+    .map(rule => rule.name)
+    .filter(name => name.startsWith(prefix)); // Only consider names with correct prefix
   
   const customNumbers = existingNames
-    .filter(name => name.startsWith('CUSTOM_'))
+    .filter(name => name.startsWith(`${prefix}_`))
     .map(name => parseInt(name.split('_')[1]))
     .filter(num => !isNaN(num));
   
   const maxNumber = customNumbers.length > 0 ? Math.max(...customNumbers) : 0;
   
-  // If CUSTOM unused → return CUSTOM
-  if (!existingNames.includes('CUSTOM')) {
-    return 'CUSTOM';
+  console.log('[GENERATE_NAME_DEBUG] listType:', listType, 'prefix:', prefix, 'existingNames:', existingNames, 'customNumbers:', customNumbers, 'maxNumber:', maxNumber);
+  
+  // If prefix unused → return prefix
+  if (!existingNames.includes(prefix)) {
+    console.log('[GENERATE_NAME_DEBUG] Returning base prefix:', prefix);
+    return prefix;
   }
   
-  // Else return next available suffix (CUSTOM_1, CUSTOM_2, …)
-  return `CUSTOM_${maxNumber + 1}`;
+  // Else return next available suffix (ALLOW_1, ALLOW_2, … / CUSTOM_1, CUSTOM_2, …)
+  const result = `${prefix}_${maxNumber + 1}`;
+  console.log('[GENERATE_NAME_DEBUG] Returning numbered name:', result);
+  return result;
 }
 
 export interface PrivacyCategories {
