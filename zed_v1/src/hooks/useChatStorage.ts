@@ -13,7 +13,8 @@ export interface ChatStorageState {
 export interface ChatStorageActions {
   createNewChat: (modelProvider: ModelProvider, modelName: string) => ChatHistory;
   selectChat: (chatId: string) => void;
-  addMessage: (chatId: string, message: Omit<ChatMessage, 'id' | 'timestamp'>) => Promise<void>;
+  addMessage: (chatId: string, message: Omit<ChatMessage, 'id' | 'timestamp'>) => Promise<string>;
+  updateMessage: (chatId: string, messageId: string, content: string) => Promise<void>;
   updateChatTitle: (chatId: string, title: string) => Promise<void>;
   updateModelProvider: (modelProvider: ModelProvider, modelName: string) => void;
   deleteChat: (chatId: string) => Promise<void>;
@@ -79,7 +80,7 @@ export function useChatStorage(): ChatStorageState & ChatStorageActions {
     }
   }, []);
 
-  const addMessage = useCallback(async (chatId: string, messageData: Omit<ChatMessage, 'id' | 'timestamp'>) => {
+  const addMessage = useCallback(async (chatId: string, messageData: Omit<ChatMessage, 'id' | 'timestamp'>): Promise<string> => {
     const message: ChatMessage = {
       ...messageData,
       id: `msg_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
@@ -108,6 +109,55 @@ export function useChatStorage(): ChatStorageState & ChatStorageActions {
       // Update current chat with new message
       const updatedCurrentChat = prev.currentChat?.id === chatId 
         ? { ...prev.currentChat, messages: [...prev.currentChat.messages, message], updatedAt: new Date() }
+        : prev.currentChat;
+
+      // Save to storage asynchronously
+      const chatToSave = updatedCurrentChat || updatedChats.find(c => c.id === chatId);
+      if (chatToSave) {
+        BrowserStorage.saveChatHistory(chatToSave).catch(console.error);
+      }
+
+      return {
+        ...prev,
+        chats: updatedChats,
+        currentChat: updatedCurrentChat,
+      };
+    });
+
+    return message.id;
+  }, []);
+
+  const updateMessage = useCallback(async (chatId: string, messageId: string, content: string) => {
+    setState(prev => {
+      const updatedChats = prev.chats.map(chat => {
+        if (chat.id === chatId) {
+          const updatedChat = {
+            ...chat,
+            messages: chat.messages.map(msg =>
+              msg.id === messageId ? { ...msg, content } : msg
+            ),
+            updatedAt: new Date(),
+          };
+          
+          // Update current chat if it's the one being modified
+          if (prev.currentChat?.id === chatId) {
+            return updatedChat;
+          }
+          
+          return updatedChat;
+        }
+        return chat;
+      });
+
+      // Update current chat with updated message
+      const updatedCurrentChat = prev.currentChat?.id === chatId 
+        ? { 
+            ...prev.currentChat, 
+            messages: prev.currentChat.messages.map(msg =>
+              msg.id === messageId ? { ...msg, content } : msg
+            ), 
+            updatedAt: new Date() 
+          }
         : prev.currentChat;
 
       // Save to storage asynchronously
@@ -210,6 +260,7 @@ export function useChatStorage(): ChatStorageState & ChatStorageActions {
     createNewChat,
     selectChat,
     addMessage,
+    updateMessage,
     updateChatTitle,
     updateModelProvider,
     deleteChat,

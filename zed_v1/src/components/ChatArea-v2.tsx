@@ -12,7 +12,7 @@ import { ExtractorRegistry } from '../services/ExtractorRegistry';
 import { AttachmentStorage, AttachmentSettings } from '../storage/attachment-storage';
 
 export const ChatAreaV2: React.FC = () => {
-  const { currentChat, addMessage, createNewChat, selectChat, updateModelProvider, isLoading, chats } = useChatContext();
+  const { currentChat, addMessage, createNewChat, selectChat, updateModelProvider, isLoading, chats, updateMessage } = useChatContext();
   const { isConfigured, getApiKey } = useApiKeys();
   const {
     isScrubbing,
@@ -473,17 +473,9 @@ export const ChatAreaV2: React.FC = () => {
         modelName: currentChat.modelName
       });
       
-      // Add temporary AI response
-      addMessage(currentChat.id, {
-        role: 'assistant',
-        content: '...',
-        modelProvider: currentChat.modelProvider,
-        modelName: currentChat.modelName
-      });
-      
       // Get AI response
       const messages = [
-        ...currentChat.messages.slice(0, -1), // All messages except the temporary '...'
+        ...currentChat.messages,
         {
           role: 'user',
           content: scrubberResult.sanitised
@@ -492,7 +484,7 @@ export const ChatAreaV2: React.FC = () => {
       
       const response = await client.sendMessage(messages, getApiKey(currentChat.modelProvider));
       
-      // Update the temporary message with the actual response
+      // Add the AI response directly (no temporary message)
       addMessage(currentChat.id, {
         role: 'assistant',
         content: response,
