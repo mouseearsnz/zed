@@ -194,13 +194,6 @@
 
 ---
 
-## Testing Notes
-
-### Priority Levels:
-- **P0**: Core functionality failures (scrubbing not working, data loss)
-- **P1**: Major UX issues (can't save settings, modal broken)
-- **P2**: Minor UX issues (slow performance, confusing interface)
-- **P3**: Edge cases and nice-to-have fixes
 
 ### Test Environment Setup:
 1. Clear browser local storage before testing
@@ -209,8 +202,3 @@
 4. Use browser dev tools to monitor network requests
 5. Test with both light and dark themes (if applicable)
 
-### Automated Testing Suggestions:
-- Unit tests for scrubbing logic
-- Integration tests for settings persistence
-- E2E tests for critical user flows
-- Performance benchmarks for large content
