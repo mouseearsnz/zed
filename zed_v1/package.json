@@ -7,7 +7,11 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "test": "node test-runner.js",
+    "test:scrubber": "node test-runner.js scrubber",
+    "test:acceptance": "node test-runner.js acceptance",
+    "test:all": "node test-runner.js all"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",

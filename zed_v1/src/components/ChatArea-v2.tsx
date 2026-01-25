@@ -334,10 +334,15 @@ export const ChatAreaV2: React.FC = () => {
       return;
     }
 
+    // Clear input immediately to provide instant feedback
+    const messageToSend = inputValue.trim();
+    setInputValue('');
+
     // Check if current provider is configured
     if (!isConfigured(currentChat.modelProvider)) {
       setErrorMessage('API key is not configured. Please configure it in settings.');
       setTimeout(() => setErrorMessage(''), 5000);
+      setInputValue(messageToSend); // Restore input if there's an error
       return;
     }
 
@@ -410,10 +415,10 @@ export const ChatAreaV2: React.FC = () => {
         .map((r: { extractResult: AttachmentExtractResult; scrubResult: ScrubberResult | null }) => `\n\n--- Attachment: ${attachments.find((a: Attachment) => a.id === r.extractResult.id)?.name} ---\n${r.scrubResult?.sanitised}`)
         .join('');
       
-      const combinedMessage = inputValue.trim() + extractedTexts;
+      const combinedMessage = messageToSend + extractedTexts;
       
       console.log('📝 Combined message created:', {
-        userPromptLength: inputValue.trim().length,
+        userPromptLength: messageToSend.length,
         attachmentTextsLength: extractedTexts.length,
         combinedMessageLength: combinedMessage.length
       });
@@ -440,12 +445,13 @@ export const ChatAreaV2: React.FC = () => {
       await sendSanitizedMessage(result);
     } else {
       // No attachments, just scrub the user input
-      const result = await scrubText(inputValue.trim());
+      const result = await scrubText(messageToSend);
       
       if (!result) {
         console.log('❌ Message scrubbing failed');
         setErrorMessage(scrubberError || 'Failed to process message for privacy protection.');
         setTimeout(() => setErrorMessage(''), 5000);
+        setInputValue(messageToSend); // Restore input if there's an error
         setIsSubmitting(false);
         return;
       }
@@ -492,7 +498,6 @@ export const ChatAreaV2: React.FC = () => {
         modelName: currentChat.modelName
       });
       
-      setInputValue('');
       setErrorMessage('');
       // Clear attachment tracking since message was sent
       setCurrentScrubberAttachmentId(null);

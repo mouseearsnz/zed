@@ -119,4 +119,32 @@ getApiVersionForModel(model: string): 'v1' | 'v1beta' {
       return Promise.resolve(this.handleError(error.message || 'Network error', 'Message sending'));
     }
   }
+
+  async getAvailableModels(apiKey: string): Promise<string[]> {
+    if (!this.validateApiKey(apiKey)) {
+      return Promise.resolve([]);
+    }
+
+    try {
+      console.log('Fetching Google models...');
+      
+      // Google doesn't have a public models endpoint, so we'll return known models
+      // In a real implementation, you might maintain a list of known models
+      const knownModels = [
+        'gemini-2.5-flash',
+        'gemini-2.5-pro',
+        'gemini-1.5-pro',
+        'gemini-1.5-flash',
+        'gemini-1.5-flash-8b',
+        'gemini-pro',
+        'gemini-pro-vision'
+      ];
+
+      console.log(`Returning ${knownModels.length} Google models`);
+      return knownModels;
+    } catch (error) {
+      console.error('Error validating Google API key:', error);
+      return Promise.resolve([]);
+    }
+  }
 }

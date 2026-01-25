@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ModelProvider } from '../types';
 import { ApiKeysManager, ApiKeysState } from '../services/api-keys-v2';
+import { useModelSelection } from '../hooks/useModelSelection';
 
 interface ApiKeysModalProps {
   isOpen: boolean;
@@ -19,6 +20,16 @@ export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose }) =
     anthropic: '',
     google: '',
   });
+  
+  const {
+    isLoadingModels,
+    fetchModelsForProvider,
+    clearModelsForProvider,
+    getModelsForProvider,
+    selectModel,
+    selectedModel,
+  } = useModelSelection();
+  
   const modalRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
@@ -76,7 +87,7 @@ export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose }) =
     };
   }, [isOpen, onClose]);
 
-  const handleKeyChange = (provider: ModelProvider, value: string) => {
+  const handleKeyChange = async (provider: ModelProvider, value: string) => {
     const trimmedValue = value.trim();
     
     // Validate format
@@ -104,6 +115,20 @@ export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose }) =
         isConfigured: trimmedValue.length > 0 && error === '',
       },
     }));
+
+    // Fetch models if we have a valid API key
+    if (trimmedValue.length > 0 && error === '') {
+      await fetchModelsForProvider(provider, trimmedValue);
+    } else {
+      // Clear models if key is invalid or empty
+      clearModelsForProvider(provider);
+    }
+  };
+
+  const handleModelSelect = (model: any) => {
+    selectModel(model);
+    // Close modal after selection for better UX
+    setTimeout(() => onClose(), 500);
   };
 
   const handleSave = () => {
@@ -187,6 +212,8 @@ export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose }) =
             const config = apiKeys[provider];
             const isVisible = showKeys[provider];
             const error = validationErrors[provider];
+            const models = getModelsForProvider(provider);
+            const isLoading = isLoadingModels[provider];
 
             return (
               <div key={provider} className="border border-gray-200 rounded-lg p-4">
@@ -232,6 +259,52 @@ export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose }) =
 
                   {error && (
                     <p className="text-sm text-red-600">{error}</p>
+                  )}
+
+                  {/* Available Models Section */}
+                  {models.length > 0 && (
+                    <div className="mt-3 p-3 bg-gray-50 rounded-md">
+                      <div className="flex items-center justify-between mb-2">
+                        <h4 className="text-sm font-medium text-gray-700">Available Models ({models.length})</h4>
+                        <span className="text-xs text-green-600 bg-green-100 px-2 py-1 rounded">
+                          ✓ API Key Valid
+                        </span>
+                      </div>
+                      <p className="text-xs text-gray-500 mb-2">Click any model to select it for your chat</p>
+                      <div className="max-h-32 overflow-y-auto">
+                        <div className="space-y-1">
+                          {models.map((model) => (
+                            <div 
+                              key={model.id} 
+                              onClick={() => handleModelSelect(model)}
+                              className={`text-xs font-mono px-2 py-1 rounded border cursor-pointer transition-all ${
+                                selectedModel?.id === model.id 
+                                  ? 'bg-blue-100 border-blue-300 text-blue-700' 
+                                  : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50 hover:border-gray-300'
+                              }`}
+                            >
+                              {model.name}
+                              {model.isDefault && (
+                                <span className="ml-2 text-blue-600 font-medium">(Default)</span>
+                              )}
+                              {selectedModel?.id === model.id && (
+                                <span className="ml-2 text-green-600">✓ Selected</span>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Loading State */}
+                  {isLoading && (
+                    <div className="mt-3 p-3 bg-blue-50 rounded-md">
+                      <div className="flex items-center space-x-2">
+                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
+                        <span className="text-sm text-blue-600">Fetching available models...</span>
+                      </div>
+                    </div>
                   )}
 
                   <div className="text-xs text-gray-500">

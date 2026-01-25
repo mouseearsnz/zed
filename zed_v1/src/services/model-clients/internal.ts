@@ -23,6 +23,11 @@ export interface ModelClient {
    * Get default model for this provider
    */
   getDefaultModel(): string;
+
+  /**
+   * Get list of available models for this provider
+   */
+  getAvailableModels(apiKey: string): Promise<string[]>;
 }
 
 /**
@@ -42,6 +47,11 @@ export abstract class BaseModelClient implements ModelClient {
    * Send a message to the model (to be implemented by subclasses)
    */
   abstract sendMessage(messages: any[], apiKey: string, options?: any): Promise<string>;
+
+  /**
+   * Get available models for this provider (to be implemented by subclasses)
+   */
+  abstract getAvailableModels(apiKey: string): Promise<string[]>;
 
   /**
    * Validate API key format

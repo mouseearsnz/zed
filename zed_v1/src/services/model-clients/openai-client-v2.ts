@@ -77,4 +77,50 @@ export class OpenAIClient extends BaseModelClient {
       return Promise.resolve(this.handleError(error.message || 'Network error', 'Message sending'));
     }
   }
+
+  async getAvailableModels(apiKey: string): Promise<string[]> {
+    if (!this.validateApiKey(apiKey)) {
+      return Promise.resolve([]);
+    }
+
+    try {
+      console.log('Fetching OpenAI models...');
+      
+      const response = await fetch('https://api.openai.com/v1/models', {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${apiKey}`,
+        },
+      });
+
+      if (!response.ok) {
+        console.error('Failed to fetch OpenAI models:', response.status);
+        return Promise.resolve([]);
+      }
+
+      const data = await response.json();
+      
+      // Filter for chat models and sort them
+      const chatModels = data.data
+        .filter((model: any) => model.id.includes('gpt'))
+        .map((model: any) => model.id)
+        .sort((a: string, b: string) => {
+          // Sort by model capability (newer models first)
+          const modelOrder = ['gpt-4', 'gpt-3.5'];
+          for (const prefix of modelOrder) {
+            const aStarts = a.startsWith(prefix);
+            const bStarts = b.startsWith(prefix);
+            if (aStarts && !bStarts) return -1;
+            if (!aStarts && bStarts) return 1;
+          }
+          return a.localeCompare(b);
+        });
+
+      console.log(`Found ${chatModels.length} OpenAI models`);
+      return chatModels;
+    } catch (error) {
+      console.error('Error fetching OpenAI models:', error);
+      return Promise.resolve([]);
+    }
+  }
 }
