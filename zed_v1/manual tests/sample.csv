@@ -1,0 +1,17 @@
+Name,Age,City,Email,Active
+John Smith,30,New York,john@example.com,true
+Jane Doe,25,Los Angeles,jane@example.com,false
+Bob Johnson,35,Chicago,bob@example.com,true
+Alice Brown,28,Houston,alice@example.com,true
+Charlie Wilson,42,Phoenix,charlie@example.com,false
+Diana Martinez,31,Philadelphia,diana@example.com,true
+Eva Davis,29,San Antonio,eva@example.com,true
+Frank Miller,38,San Diego,frank@example.com,false
+Grace Garcia,26,Dallas,grace@example.com,true
+Henry Rodriguez,45,San Jose,henry@example.com,true
+
+# This is a comment line that should be handled
+# Another comment with special characters: @#$%
+
+Invalid Line,Missing Columns
+Another,Invalid,Line,With,Extra,Columns

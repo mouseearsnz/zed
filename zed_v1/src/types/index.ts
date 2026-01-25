@@ -7,6 +7,10 @@ export interface ChatMessage {
   timestamp: Date;
   modelProvider: ModelProvider;
   modelName: string;
+  // Privacy metadata
+  originalContent?: string; // Original content before scrubbing (only for user messages)
+  hasRedactions?: boolean; // Whether this message was scrubbed
+  redactionSpans?: import('../privacy/types').RedactionSpan[]; // Details of what was redacted
 }
 
 export interface ChatHistory {
@@ -32,12 +36,16 @@ export interface ApiKeyStorage {
   openai?: string;
   anthropic?: string;
   google?: string;
+  [key: string]: any; // Allow dynamic keys for attachment cache
 }
+
+import { AttachmentSettings } from './attachments';
 
 export interface AppSettings {
   apiKeys: ApiKeyStorage;
   privacyMode: boolean;
   selectedModel?: ModelConfig;
+  attachments?: AttachmentSettings;
 }
 
 // Privacy layer interface (stub for v1)

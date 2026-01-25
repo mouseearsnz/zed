@@ -30,15 +30,10 @@ export const Sidebar: React.FC = () => {
   };
 
   const handleNewChat = () => {
-    console.log('New chat button clicked!');
     try {
-      console.log('About to call createNewChat...');
       // Default to OpenAI for new chats (can be made configurable)
       const newChat = createNewChat('openai', 'gpt-3.5-turbo');
-      console.log('New chat created:', newChat);
-      console.log('About to call selectChat...');
       selectChat(newChat.id);
-      console.log('selectChat called');
     } catch (error) {
       console.error('Error creating new chat:', error);
       alert('Error: ' + (error as Error).message);
@@ -46,7 +41,6 @@ export const Sidebar: React.FC = () => {
   };
 
   const handleSelectChat = (chatId: string) => {
-    console.log('Selecting chat:', chatId);
     selectChat(chatId);
     clearSearch();
     setSearchInput('');

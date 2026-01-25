@@ -42,4 +42,44 @@ export class AnthropicClient extends BaseModelClient {
       return Promise.resolve(this.handleError(error, 'Message sending'));
     }
   }
+
+  async getAvailableModels(apiKey: string): Promise<string[]> {
+    if (!this.validateApiKey(apiKey)) {
+      return Promise.resolve([]);
+    }
+
+    try {
+      console.log('Fetching Anthropic models...');
+      
+      const response = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01',
+        },
+        body: JSON.stringify({
+          model: 'claude-3-sonnet-20240229',
+          max_tokens: 1,
+          messages: [{ role: 'user', content: 'test' }]
+        }),
+      });
+
+      // Anthropic doesn't have a models endpoint, so we'll return known models
+      // In a real implementation, you might maintain a list of known models
+      const knownModels = [
+        'claude-3-5-sonnet-20241022',
+        'claude-3-5-haiku-20241022',
+        'claude-3-opus-20240229',
+        'claude-3-sonnet-20240229',
+        'claude-3-haiku-20240307'
+      ];
+
+      console.log(`Returning ${knownModels.length} Anthropic models`);
+      return knownModels;
+    } catch (error) {
+      console.error('Error validating Anthropic API key:', error);
+      return Promise.resolve([]);
+    }
+  }
 }

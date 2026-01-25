@@ -2,15 +2,29 @@ import React, { useState, useEffect } from 'react';
 import { ModelProvider } from '../types';
 import { ApiKeysManager } from '../services/api-keys-v2';
 import { ApiKeysModal } from './ApiKeysModal';
+import { PrivacySettingsModal } from './privacy/PrivacySettingsModal';
+import { PrivacyStorageManager } from '../privacy/storage';
+import { useChatContext } from '../contexts/ChatContext';
+import { useModelSelection, ModelInfo } from '../hooks/useModelSelection';
 
 export const TopBarV2: React.FC = () => {
-  const [selectedProvider, setSelectedProvider] = useState<ModelProvider>('openai');
+  const { currentChat, updateModelProvider } = useChatContext();
+  const {
+    availableModels,
+    isLoadingModels,
+    selectedModel,
+    selectModel,
+    getModelsForProvider,
+    getAllModels,
+  } = useModelSelection();
+  
   const [configurationStatus, setConfigurationStatus] = useState<Record<ModelProvider, boolean>>({
     openai: false,
     anthropic: false,
     google: false,
   });
   const [isApiKeysModalOpen, setIsApiKeysModalOpen] = useState(false);
+  const [isPrivacyModalOpen, setIsPrivacyModalOpen] = useState(false);
 
   useEffect(() => {
     // Update configuration status when modal closes
@@ -27,21 +41,37 @@ export const TopBarV2: React.FC = () => {
 
     window.addEventListener('storage', handleStorageChange);
     return () => window.removeEventListener('storage', handleStorageChange);
-  }, [isApiKeysModalOpen]);
+  }, [isApiKeysModalOpen, isPrivacyModalOpen]);
+
+  const getPrivacyStatus = () => {
+    const storage = PrivacyStorageManager.getInstance();
+    const settings = storage.getSettings();
+    return {
+      enabled: settings.enabledGlobally,
+      text: settings.enabledGlobally ? 'On' : 'Off'
+    };
+  };
+
+  const handleModelChange = (modelId: string) => {
+    const allModels = getAllModels();
+    console.log(`🔄 [TOPBAR] Model change requested: "${modelId}"`);
+    console.log(`📋 [TOPBAR] Available models count: ${allModels.length} total`);
+    
+    const model = allModels.find(m => m.id === modelId);
+    if (model) {
+      selectModel(model);
+      updateModelProvider(model.provider, model.id);
+      console.log(`✅ [TOPBAR] Model selected: ${model.provider} - "${model.name}"`);
+    } else {
+      console.log(`❌ [TOPBAR] Model not found: "${modelId}"`);
+    }
+  };
 
   const getProviderDisplayName = (provider: ModelProvider): string => {
     switch (provider) {
       case 'openai': return 'OpenAI';
       case 'anthropic': return 'Anthropic';
       case 'google': return 'Google';
-    }
-  };
-
-  const getProviderModel = (provider: ModelProvider): string => {
-    switch (provider) {
-      case 'openai': return 'GPT-3.5 Turbo';
-      case 'anthropic': return 'Claude 3 Sonnet';
-      case 'google': return 'Gemini Pro';
     }
   };
 
@@ -66,24 +96,38 @@ export const TopBarV2: React.FC = () => {
           <div className="flex items-center space-x-2">
             <label className="text-sm text-slate-500">Model:</label>
             <select 
-              value={selectedProvider}
-              onChange={(e) => setSelectedProvider(e.target.value as ModelProvider)}
+              value={selectedModel?.id || currentChat?.modelName || ''}
+              onChange={(e) => handleModelChange(e.target.value)}
               className="px-3 py-1 text-sm bg-white border border-gray-300 rounded-md text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
-              <option value="openai">OpenAI GPT-3.5</option>
-              <option value="anthropic">Anthropic Claude</option>
-              <option value="google">Google Gemini</option>
+              <option value="">Select Model</option>
+              {getAllModels().map((model) => (
+                <option key={model.id} value={model.id}>
+                  {getProviderDisplayName(model.provider)} - {model.name}
+                  {model.isDefault && ' (Default)'}
+                </option>
+              ))}
             </select>
-            <span className={`text-sm ${getStatusColor(configurationStatus[selectedProvider])}`}>
-              {getStatusIcon(configurationStatus[selectedProvider])}
+            <span className={`text-sm ${getStatusColor(configurationStatus[currentChat?.modelProvider || 'openai'])}`}>
+              {getStatusIcon(configurationStatus[currentChat?.modelProvider || 'openai'])}
             </span>
           </div>
           
-          {/* Privacy Toggle Placeholder */}
+          {/* Privacy Toggle */}
           <div className="flex items-center space-x-2">
             <label className="text-sm text-slate-500">Privacy:</label>
-            <button className="px-3 py-1 text-sm bg-slate-100 border border-gray-300 rounded-md text-slate-500">
-              Off
+            <button 
+              onClick={() => setIsPrivacyModalOpen(true)}
+              className={`flex items-center space-x-2 px-3 py-1 text-sm rounded-md transition-colors ${
+                getPrivacyStatus().enabled 
+                  ? 'bg-green-50 border-green-200 text-green-600 hover:bg-green-100' 
+                  : 'bg-slate-100 border-slate-300 text-slate-500 hover:bg-slate-200'
+              }`}
+            >
+              <div className={`w-3 h-3 rounded-full mr-2 ${
+                getPrivacyStatus().enabled ? 'bg-green-500' : 'bg-slate-400'
+              }`}></div>
+              <span>{getPrivacyStatus().text}</span>
             </button>
           </div>
           
@@ -112,6 +156,12 @@ export const TopBarV2: React.FC = () => {
       <ApiKeysModal 
         isOpen={isApiKeysModalOpen}
         onClose={() => setIsApiKeysModalOpen(false)}
+      />
+      
+      {/* Privacy Settings Modal */}
+      <PrivacySettingsModal 
+        isOpen={isPrivacyModalOpen}
+        onClose={() => setIsPrivacyModalOpen(false)}
       />
     </>
   );

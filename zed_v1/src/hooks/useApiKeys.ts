@@ -48,7 +48,7 @@ export function useApiKeys(): UseApiKeysReturn {
     return ApiKeysManager.validateApiKeyFormat(provider, key);
   }, []);
 
-  // Listen for storage changes from other tabs/windows
+  // Listen for storage changes from other tabs/windows and API key updates
   useEffect(() => {
     const handleStorageChange = (e: StorageEvent) => {
       if (e.key === 'zed_api_keys_v2') {
@@ -56,8 +56,17 @@ export function useApiKeys(): UseApiKeysReturn {
       }
     };
 
+    const handleApiKeysChange = () => {
+      refreshKeys();
+    };
+
     window.addEventListener('storage', handleStorageChange);
-    return () => window.removeEventListener('storage', handleStorageChange);
+    window.addEventListener('api-keys-changed', handleApiKeysChange);
+    
+    return () => {
+      window.removeEventListener('storage', handleStorageChange);
+      window.removeEventListener('api-keys-changed', handleApiKeysChange);
+    };
   }, [refreshKeys]);
 
   return {

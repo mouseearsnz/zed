@@ -1,0 +1,415 @@
+/* CSS Variables for Privacy Scruber Color Coding - Pastel Candy Colors */
+
+:root {
+  /* API Keys & Tokens - Soft Pink */
+  --privacy-API_KEY-bg: #fce7f3;
+  --privacy-API_KEY-border: #fbcfe8;
+  --privacy-API_KEY-text: #831843;
+  --privacy-API_KEY-hover: #f9a8d4;
+
+  --privacy-BEARER_TOKEN-bg: #fce7f3;
+  --privacy-BEARER_TOKEN-border: #fbcfe8;
+  --privacy-BEARER_TOKEN-text: #831843;
+  --privacy-BEARER_TOKEN-hover: #f9a8d4;
+
+  /* Authentication - Soft Purple */
+  --privacy-PASSWORD-bg: #f3e8ff;
+  --privacy-PASSWORD-border: #e0e7ff;
+  --privacy-PASSWORD-text: #3730a3;
+  --privacy-PASSWORD-hover: #e0e7ff;
+
+  --privacy-TWO_FA_CODE-bg: #f3e8ff;
+  --privacy-TWO_FA_CODE-border: #e0e7ff;
+  --privacy-TWO_FA_CODE-text: #3730a3;
+  --privacy-TWO_FA_CODE-hover: #e0e7ff;
+
+  /* Financial - Gentle Peach */
+  --privacy-CREDIT_CARD-bg: #ffedd5;
+  --privacy-CREDIT_CARD-border: #fed7aa;
+  --privacy-CREDIT_CARD-text: #9a3412;
+  --privacy-CREDIT_CARD-hover: #ffedd5;
+
+  --privacy-BANK_ACCOUNT-bg: #ffedd5;
+  --privacy-BANK_ACCOUNT-border: #fed7aa;
+  --privacy-BANK_ACCOUNT-text: #9a3412;
+  --privacy-BANK_ACCOUNT-hover: #ffedd5;
+
+  --privacy-IRD_NUMBER-bg: #ffedd5;
+  --privacy-IRD_NUMBER-border: #fed7aa;
+  --privacy-IRD_NUMBER-text: #9a3412;
+  --privacy-IRD_NUMBER-hover: #ffedd5;
+
+  --privacy-PASSPORT-bg: #ffedd5;
+  --privacy-PASSPORT-border: #fed7aa;
+  --privacy-PASSPORT-text: #9a3412;
+  --privacy-PASSPORT-hover: #ffedd5;
+
+  --privacy-PAYMENT_REF-bg: #ffedd5;
+  --privacy-PAYMENT_REF-border: #fed7aa;
+  --privacy-PAYMENT_REF-text: #9a3412;
+  --privacy-PAYMENT_REF-hover: #ffedd5;
+
+  /* Keys & Crypto - Warm Lavender */
+  --privacy-PRIVATE_KEY-bg: #ede9fe;
+  --privacy-PRIVATE_KEY-border: #ddd6fe;
+  --privacy-PRIVATE_KEY-text: #6d28d9;
+  --privacy-PRIVATE_KEY-hover: #e9d5ff;
+
+  --privacy-SSH_PRIVATE_KEY-bg: #ede9fe;
+  --privacy-SSH_PRIVATE_KEY-border: #ddd6fe;
+  --privacy-SSH_PRIVATE_KEY-text: #6d28d9;
+  --privacy-SSH_PRIVATE_KEY-hover: #e9d5ff;
+
+  /* Network & Tech - Soft Blue */
+  --privacy-IP_ADDRESS-bg: #dbeafe;
+  --privacy-IP_ADDRESS-border: #bfdbfe;
+  --privacy-IP_ADDRESS-text: #1e40af;
+  --privacy-IP_ADDRESS-hover: #bfdbfe;
+
+  --privacy-MAC_ADDRESS-bg: #dbeafe;
+  --privacy-MAC_ADDRESS-border: #bfdbfe;
+  --privacy-MAC_ADDRESS-text: #1e40af;
+  --privacy-MAC_ADDRESS-hover: #bfdbfe;
+
+  --privacy-HOSTNAME-bg: #dbeafe;
+  --privacy-HOSTNAME-border: #bfdbfe;
+  --privacy-HOSTNAME-text: #1e40af;
+  --privacy-HOSTNAME-hover: #bfdbfe;
+
+  --privacy-FILE_PATH-bg: #dbeafe;
+  --privacy-FILE_PATH-border: #bfdbfe;
+  --privacy-FILE_PATH-text: #1e40af;
+  --privacy-FILE_PATH-hover: #bfdbfe;
+
+  /* Contact Info - Soft Green */
+  --privacy-EMAIL-bg: #dcfce7;
+  --privacy-EMAIL-border: #bbf7d0;
+  --privacy-EMAIL-text: #166534;
+  --privacy-EMAIL-hover: #bbf7d0;
+
+  --privacy-PHONE-bg: #dcfce7;
+  --privacy-PHONE-border: #bbf7d0;
+  --privacy-PHONE-text: #166534;
+  --privacy-PHONE-hover: #bbf7d0;
+
+  /* Personal Info - Coral */
+  --privacy-NAME-bg: #ffede5;
+  --privacy-NAME-border: #fca5a5;
+  --privacy-NAME-text: #c2410c;
+  --privacy-NAME-hover: #ffede5;
+
+  --privacy-ID_NUMBER-bg: #ffede5;
+  --privacy-ID_NUMBER-border: #fca5a5;
+  --privacy-ID_NUMBER-text: #c2410c;
+  --privacy-ID_NUMBER-hover: #ffede5;
+
+  --privacy-USERNAME-bg: #ffede5;
+  --privacy-USERNAME-border: #fca5a5;
+  --privacy-USERNAME-text: #c2410c;
+  --privacy-USERNAME-hover: #ffede5;
+
+  --privacy-ADDRESS-bg: #ffede5;
+  --privacy-ADDRESS-border: #fca5a5;
+  --privacy-ADDRESS-text: #c2410c;
+  --privacy-ADDRESS-hover: #ffede5;
+
+  /* Dark mode adjustments */
+  [data-theme="dark"] {
+    /* API Keys & Tokens - Dark Pink */
+    --privacy-API_KEY-bg: #500724;
+    --privacy-API_KEY-border: #701a75;
+    --privacy-API_KEY-text: #fbcfe8;
+    --privacy-API_KEY-hover: #701a75;
+
+    --privacy-BEARER_TOKEN-bg: #500724;
+    --privacy-BEARER_TOKEN-border: #701a75;
+    --privacy-BEARER_TOKEN-text: #fbcfe8;
+    --privacy-BEARER_TOKEN-hover: #701a75;
+
+    /* Authentication - Dark Purple */
+    --privacy-PASSWORD-bg: #312e81;
+    --privacy-PASSWORD-border: #4c1d95;
+    --privacy-PASSWORD-text: #e0e7ff;
+    --privacy-PASSWORD-hover: #4c1d95;
+
+    --privacy-TWO_FA_CODE-bg: #312e81;
+    --privacy-TWO_FA_CODE-border: #4c1d95;
+    --privacy-TWO_FA_CODE-text: #e0e7ff;
+    --privacy-TWO_FA_CODE-hover: #4c1d95;
+
+    /* Financial - Dark Peach */
+    --privacy-CREDIT_CARD-bg: #7c2d12;
+    --privacy-CREDIT_CARD-border: #c2410c;
+    --privacy-CREDIT_CARD-text: #fed7aa;
+    --privacy-CREDIT_CARD-hover: #c2410c;
+
+    --privacy-BANK_ACCOUNT-bg: #7c2d12;
+    --privacy-BANK_ACCOUNT-border: #c2410c;
+    --privacy-BANK_ACCOUNT-text: #fed7aa;
+    --privacy-BANK_ACCOUNT-hover: #c2410c;
+
+    --privacy-IRD_NUMBER-bg: #7c2d12;
+    --privacy-IRD_NUMBER-border: #c2410c;
+    --privacy-IRD_NUMBER-text: #fed7aa;
+    --privacy-IRD_NUMBER-hover: #c2410c;
+
+    --privacy-PASSPORT-bg: #7c2d12;
+    --privacy-PASSPORT-border: #c2410c;
+    --privacy-PASSPORT-text: #fed7aa;
+    --privacy-PASSPORT-hover: #c2410c;
+
+    --privacy-PAYMENT_REF-bg: #7c2d12;
+    --privacy-PAYMENT_REF-border: #c2410c;
+    --privacy-PAYMENT_REF-text: #fed7aa;
+    --privacy-PAYMENT_REF-hover: #c2410c;
+
+    /* Keys & Crypto - Dark Lavender */
+    --privacy-PRIVATE_KEY-bg: #4c1d95;
+    --privacy-PRIVATE_KEY-border: #5b21b6;
+    --privacy-PRIVATE_KEY-text: #ddd6fe;
+    --privacy-PRIVATE_KEY-hover: #5b21b6;
+
+    --privacy-SSH_PRIVATE_KEY-bg: #4c1d95;
+    --privacy-SSH_PRIVATE_KEY-border: #5b21b6;
+    --privacy-SSH_PRIVATE_KEY-text: #ddd6fe;
+    --privacy-SSH_PRIVATE_KEY-hover: #5b21b6;
+
+    /* Network & Tech - Dark Blue */
+    --privacy-IP_ADDRESS-bg: #1e3a8a;
+    --privacy-IP_ADDRESS-border: #1e40af;
+    --privacy-IP_ADDRESS-text: #bfdbfe;
+    --privacy-IP_ADDRESS-hover: #1e40af;
+
+    --privacy-MAC_ADDRESS-bg: #1e3a8a;
+    --privacy-MAC_ADDRESS-border: #1e40af;
+    --privacy-MAC_ADDRESS-text: #bfdbfe;
+    --privacy-MAC_ADDRESS-hover: #1e40af;
+
+    --privacy-HOSTNAME-bg: #1e3a8a;
+    --privacy-HOSTNAME-border: #1e40af;
+    --privacy-HOSTNAME-text: #bfdbfe;
+    --privacy-HOSTNAME-hover: #1e40af;
+
+    --privacy-FILE_PATH-bg: #1e3a8a;
+    --privacy-FILE_PATH-border: #1e40af;
+    --privacy-FILE_PATH-text: #bfdbfe;
+    --privacy-FILE_PATH-hover: #1e40af;
+
+    /* Contact Info - Dark Green */
+    --privacy-EMAIL-bg: #14532d;
+    --privacy-EMAIL-border: #166534;
+    --privacy-EMAIL-text: #bbf7d0;
+    --privacy-EMAIL-hover: #166534;
+
+    --privacy-PHONE-bg: #14532d;
+    --privacy-PHONE-border: #166534;
+    --privacy-PHONE-text: #bbf7d0;
+    --privacy-PHONE-hover: #166534;
+
+    /* Personal Info - Dark Coral */
+    --privacy-NAME-bg: #7c2d12;
+    --privacy-NAME-border: #c2410c;
+    --privacy-NAME-text: #ffede5;
+    --privacy-NAME-hover: #9a3412;
+
+    --privacy-ID_NUMBER-bg: #7c2d12;
+    --privacy-ID_NUMBER-border: #c2410c;
+    --privacy-ID_NUMBER-text: #ffede5;
+    --privacy-ID_NUMBER-hover: #9a3412;
+
+    --privacy-USERNAME-bg: #7c2d12;
+    --privacy-USERNAME-border: #c2410c;
+    --privacy-USERNAME-text: #ffede5;
+    --privacy-USERNAME-hover: #9a3412;
+
+    --privacy-ADDRESS-bg: #7c2d12;
+    --privacy-ADDRESS-border: #c2410c;
+    --privacy-ADDRESS-text: #ffede5;
+    --privacy-ADDRESS-hover: #9a3412;
+  }
+}
+
+/* Base classes for each privacy type with pastel candy colors */
+.privacy-type-API_KEY {
+  background: var(--privacy-API_KEY-bg);
+  border-color: var(--privacy-API_KEY-border);
+  color: var(--privacy-API_KEY-text);
+}
+
+.privacy-type-BEARER_TOKEN {
+  background: var(--privacy-BEARER_TOKEN-bg);
+  border-color: var(--privacy-BEARER_TOKEN-border);
+  color: var(--privacy-BEARER_TOKEN-text);
+}
+
+.privacy-type-PASSWORD {
+  background: var(--privacy-PASSWORD-bg);
+  border-color: var(--privacy-PASSWORD-border);
+  color: var(--privacy-PASSWORD-text);
+}
+
+.privacy-type-TWO_FA_CODE {
+  background: var(--privacy-TWO_FA_CODE-bg);
+  border-color: var(--privacy-TWO_FA_CODE-border);
+  color: var(--privacy-TWO_FA_CODE-text);
+}
+
+.privacy-type-CREDIT_CARD {
+  background: var(--privacy-CREDIT_CARD-bg);
+  border-color: var(--privacy-CREDIT_CARD-border);
+  color: var(--privacy-CREDIT_CARD-text);
+}
+
+.privacy-type-BANK_ACCOUNT {
+  background: var(--privacy-BANK_ACCOUNT-bg);
+  border-color: var(--privacy-BANK_ACCOUNT-border);
+  color: var(--privacy-BANK_ACCOUNT-text);
+}
+
+.privacy-type-IRD_NUMBER {
+  background: var(--privacy-IRD_NUMBER-bg);
+  border-color: var(--privacy-IRD_NUMBER-border);
+  color: var(--privacy-IRD_NUMBER-text);
+}
+
+.privacy-type-PASSPORT {
+  background: var(--privacy-PASSPORT-bg);
+  border-color: var(--privacy-PASSPORT-border);
+  color: var(--privacy-PASSPORT-text);
+}
+
+.privacy-type-PAYMENT_REF {
+  background: var(--privacy-PAYMENT_REF-bg);
+  border-color: var(--privacy-PAYMENT_REF-border);
+  color: var(--privacy-PAYMENT_REF-text);
+}
+
+.privacy-type-PRIVATE_KEY {
+  background: var(--privacy-PRIVATE_KEY-bg);
+  border-color: var(--privacy-PRIVATE_KEY-border);
+  color: var(--privacy-PRIVATE_KEY-text);
+}
+
+.privacy-type-SSH_PRIVATE_KEY {
+  background: var(--privacy-SSH_PRIVATE_KEY-bg);
+  border-color: var(--privacy-SSH_PRIVATE_KEY-border);
+  color: var(--privacy-SSH_PRIVATE_KEY-text);
+}
+
+.privacy-type-IP_ADDRESS {
+  background: var(--privacy-IP_ADDRESS-bg);
+  border-color: var(--privacy-IP_ADDRESS-border);
+  color: var(--privacy-IP_ADDRESS-text);
+}
+
+.privacy-type-MAC_ADDRESS {
+  background: var(--privacy-MAC_ADDRESS-bg);
+  border-color: var(--privacy-MAC_ADDRESS-border);
+  color: var(--privacy-MAC_ADDRESS-text);
+}
+
+.privacy-type-HOSTNAME {
+  background: var(--privacy-HOSTNAME-bg);
+  border-color: var(--privacy-HOSTNAME-border);
+  color: var(--privacy-HOSTNAME-text);
+}
+
+.privacy-type-FILE_PATH {
+  background: var(--privacy-FILE_PATH-bg);
+  border-color: var(--privacy-FILE_PATH-border);
+  color: var(--privacy-FILE_PATH-text);
+}
+
+.privacy-type-EMAIL {
+  background: var(--privacy-EMAIL-bg);
+  border-color: var(--privacy-EMAIL-border);
+  color: var(--privacy-EMAIL-text);
+}
+
+.privacy-type-PHONE {
+  background: var(--privacy-PHONE-bg);
+  border-color: var(--privacy-PHONE-border);
+  color: var(--privacy-PHONE-text);
+}
+
+.privacy-type-NAME {
+  background: var(--privacy-NAME-bg);
+  border-color: var(--privacy-NAME-border);
+  color: var(--privacy-NAME-text);
+}
+
+.privacy-type-ID_NUMBER {
+  background: var(--privacy-ID_NUMBER-bg);
+  border-color: var(--privacy-ID_NUMBER-border);
+  color: var(--privacy-ID_NUMBER-text);
+}
+
+.privacy-type-USERNAME {
+  background: var(--privacy-USERNAME-bg);
+  border-color: var(--privacy-USERNAME-border);
+  color: var(--privacy-USERNAME-text);
+}
+
+.privacy-type-ADDRESS {
+  background: var(--privacy-ADDRESS-bg);
+  border-color: var(--privacy-ADDRESS-border);
+  color: var(--privacy-ADDRESS-text);
+}
+
+/* Hover effects */
+.privacy-redaction:hover {
+  transition: background-color 0.2s ease;
+}
+
+/* Accessibility - ensure contrast on frosted backgrounds */
+.privacy-redaction {
+  position: relative;
+  display: inline-block;
+  padding: 2px 4px;
+  border-radius: 4px;
+  border: 1px solid;
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  white-space: nowrap; /* Prevent redaction tokens from wrapping */
+  vertical-align: baseline;
+}
+
+/* Tooltip styling */
+.privacy-tooltip {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  background: #1f2937;
+  color: white;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  z-index: 50;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  pointer-events: none;
+}
+
+.privacy-tooltip::before {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-bottom: 4px solid #1f2937;
+}
+
+.privacy-redaction:hover .privacy-tooltip {
+  opacity: 1;
+}

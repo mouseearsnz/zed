@@ -8,7 +8,10 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
-    "check:changelog": "node scripts/check-changelog.mjs"
+    "test": "node test-runner.js",
+    "test:scrubber": "node test-runner.js scrubber",
+    "test:acceptance": "node test-runner.js acceptance",
+    "test:all": "node test-runner.js all"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",
@@ -16,9 +19,7 @@
     "@types/node": "^25.0.3",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
-    "autoprefixer": "^10.4.23",
     "bcryptjs": "^3.0.3",
-    "postcss": "^8.5.6",
     "react": "^19.2.3",
     "react-dom": "^19.2.3",
     "sqlite3": "^5.1.7",
@@ -27,6 +28,8 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4.1.18",
     "@tauri-apps/cli": "^2",
+    "autoprefixer": "^10.4.23",
+    "postcss": "^8.5.6",
     "typescript": "~5.6.2",
     "vite": "^6.0.3"
   }

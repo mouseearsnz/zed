@@ -29,17 +29,98 @@ export class OpenAIClient extends BaseModelClient {
     }
 
     try {
-      // Mock implementation for development
-      // In production, this would make actual API calls to OpenAI
-      const lastMessage = messages[messages.length - 1];
-      const prompt = lastMessage?.content || '';
+      // Real OpenAI API implementation
+      const model = options?.model || this.getDefaultModel();
       
-      // Simulate API delay
-      await new Promise(resolve => setTimeout(resolve, 1000 + Math.random() * 1000));
+      // Safe logging (dev only)
+      console.log('OpenAI API Request:', {
+        provider: 'openai',
+        model,
+        endpoint: 'https://api.openai.com/v1/chat/completions'
+      });
       
-      return this.createMockResponse(prompt);
+      // Call OpenAI API
+      const response = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          messages,
+          temperature: 0.7,
+          max_tokens: 2048,
+        }),
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        const truncatedError = errorText.length > 500 ? errorText.substring(0, 500) + '...' : errorText;
+        
+        console.error('OpenAI API Error:', {
+          status: response.status,
+          error: truncatedError
+        });
+        
+        return Promise.resolve(this.handleError(`API Error: ${response.status}`, 'Message sending'));
+      }
+
+      const data = await response.json();
+      const generatedText = data.choices?.[0]?.message?.content || '';
+      
+      return generatedText || this.handleError('No response from API', 'Message sending');
     } catch (error) {
-      return Promise.resolve(this.handleError(error, 'Message sending'));
+      console.error('OpenAI API Network Error:', {
+        error: error.message || 'Unknown network error'
+      });
+      return Promise.resolve(this.handleError(error.message || 'Network error', 'Message sending'));
+    }
+  }
+
+  async getAvailableModels(apiKey: string): Promise<string[]> {
+    if (!this.validateApiKey(apiKey)) {
+      return Promise.resolve([]);
+    }
+
+    try {
+      console.log('Fetching OpenAI models...');
+      
+      const response = await fetch('https://api.openai.com/v1/models', {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${apiKey}`,
+        },
+      });
+
+      if (!response.ok) {
+        console.error('Failed to fetch OpenAI models:', response.status);
+        return Promise.resolve([]);
+      }
+
+      const data = await response.json();
+      
+      // Filter for chat models and sort them
+      const chatModels = data.data
+        .filter((model: any) => model.id.includes('gpt'))
+        .map((model: any) => model.id)
+        .sort((a: string, b: string) => {
+          // Sort by model capability (newer models first)
+          const modelOrder = ['gpt-4', 'gpt-3.5'];
+          for (const prefix of modelOrder) {
+            const aStarts = a.startsWith(prefix);
+            const bStarts = b.startsWith(prefix);
+            if (aStarts && !bStarts) return -1;
+            if (!aStarts && bStarts) return 1;
+          }
+          return a.localeCompare(b);
+        });
+
+      console.log(`Found ${chatModels.length} OpenAI models`);
+      return chatModels;
+    } catch (error) {
+      console.error('Error fetching OpenAI models:', error);
+      return Promise.resolve([]);
     }
   }
 }
