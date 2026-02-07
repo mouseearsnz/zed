@@ -59,3 +59,64 @@ export interface ModelClient {
   sendMessage(prompt: string): Promise<string>;
   validateApiKey(apiKey: string): Promise<boolean>;
 }
+
+// Project-related types
+export interface Project {
+  id: string;
+  name: string;
+  slug: string;
+  created_at: number;
+  updated_at: number;
+  chat_provider?: string;
+  chat_model?: string;
+  chat_temperature?: number;
+  system_prompt?: string;
+  chat_mode?: string;
+  rag_enabled: boolean;
+  similarity_threshold?: number;
+  top_n?: number;
+  vector_search_mode?: string;
+}
+
+export interface ProjectThread {
+  id: string;
+  project_id: string;
+  name: string;
+  slug: string;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface ProjectDocument {
+  id: string;
+  project_id: string;
+  doc_id: string;
+  filename: string;
+  doc_path: string;
+  metadata_json?: string;
+  pinned: boolean;
+  watched: boolean;
+  created_at: number;
+}
+
+export interface ProjectMessage {
+  id: string;
+  project_id: string;
+  thread_id?: string;
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+  include_in_context: boolean;
+  created_at: number;
+}
+
+export interface ProjectSettings {
+  chat_provider?: string;
+  chat_model?: string;
+  chat_temperature?: number;
+  system_prompt?: string;
+  chat_mode?: string;
+  rag_enabled: boolean;
+  similarity_threshold?: number;
+  top_n?: number;
+  vector_search_mode?: string;
+}
