@@ -284,6 +284,8 @@ export const ProjectChatArea: React.FC = () => {
     const messageContent = inputValue.trim();
     setInputValue('');
     
+    let finalMessageContent = messageContent;
+    
     setIsSubmitting(true);
     setErrorMessage('');
     

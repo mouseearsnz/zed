@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { getProjectService } from '../services/ProjectService';
 import { getMigrationService } from '../storage/migration';
 import { 
@@ -77,6 +77,14 @@ export function useProjectStorage(): ProjectStorageState & ProjectStorageActions
 
   const projectService = getProjectService();
   const migrationService = getMigrationService();
+  const currentProjectRef = useRef(state.currentProject);
+  const currentThreadRef = useRef(state.currentThread);
+
+  // Update refs when state changes
+  useEffect(() => {
+    currentProjectRef.current = state.currentProject;
+    currentThreadRef.current = state.currentThread;
+  }, [state.currentProject, state.currentThread]);
 
   // Initialize the storage and run migration if needed
   useEffect(() => {
@@ -112,16 +120,16 @@ export function useProjectStorage(): ProjectStorageState & ProjectStorageActions
       console.log('📋 Found projects:', projects.length, projects.map(p => p.name));
       
       // Set current project if not set
-      let currentProject = state.currentProject;
+      let currentProject = currentProjectRef.current;
       if (!currentProject && projects.length > 0) {
         currentProject = projects[0]; // Default to first project
         console.log('🎯 Auto-selecting first project:', currentProject.name);
       }
 
       let threads: ProjectThread[] = [];
-      let currentThread = state.currentThread;
-      let messages = [];
-      let documents = [];
+      let currentThread = currentThreadRef.current;
+      let messages: ProjectMessage[] = [];
+      let documents: ProjectDocument[] = [];
 
       if (currentProject) {
         threads = await projectService.listThreads(currentProject.id);
