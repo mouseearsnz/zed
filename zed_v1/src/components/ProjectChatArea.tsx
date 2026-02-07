@@ -1,30 +1,18 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { Attachment, AttachmentStatus, isSupportedFileType } from '../types/attachments';
-import { ExtractorRegistry } from '../services/ExtractorRegistry';
-import { usePrivacyScrubber } from '../hooks/usePrivacyScrubber';
-import { useApiKeys } from '../hooks/useApiKeys';
+import React, { useState, useEffect, useRef } from 'react';
+import { Project, ProjectSettings as ProjectSettingsType, ModelProvider } from '../types';
 import { useProjectStorageContext } from '../contexts/ProjectStorageContext';
-import { ModelProvider } from '../types';
+import { useApiKeys } from '../hooks/useApiKeys';
+import { usePrivacyScrubber } from '../hooks/usePrivacyScrubber';
+import { Attachment } from '../services/ExtractorRegistry';
 import { ModelFactoryV2 } from '../services/model-factory-v2';
 import { RAGService } from '../services/RAGService';
 import { PrivacyPreviewModal } from './privacy/PrivacyPreviewModal';
-import { AttachmentStorage, AttachmentSettings } from '../storage/attachment-storage';
 
-// Utility functions
-const getProviderDisplayName = (provider: ModelProvider): string => {
-  switch (provider) {
-    case 'openai': return 'OpenAI';
-    case 'anthropic': return 'Anthropic';
-    case 'google': return 'Google';
-    default: return provider;
-  }
-};
-
-const formatTime = (timestamp: number): string => {
+const formatTime = (timestamp: number) => {
   return new Date(timestamp).toLocaleTimeString();
 };
 
-const formatFileSize = (bytes: number): string => {
+const formatFileSize = (bytes: number) => {
   if (bytes === 0) return '0 Bytes';
   const k = 1024;
   const sizes = ['Bytes', 'KB', 'MB', 'GB'];
@@ -36,6 +24,7 @@ export const ProjectChatArea: React.FC = () => {
   console.log('🚀 ProjectChatArea component is rendering!');
   
   // Test if React re-rendering works at all
+  const messagesEndRef = useRef<HTMLDivElement>(null);
   const [testCounter, setTestCounter] = useState(0);
   
   // Simple render counter to test re-rendering
@@ -45,6 +34,21 @@ export const ProjectChatArea: React.FC = () => {
 
   const { currentProject, currentThread, messages, addMessage, documents } = useProjectStorageContext();
   const { isConfigured, getApiKey } = useApiKeys();
+  
+  // Function to scroll to bottom of chat
+  const scrollToBottom = () => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  };
+  
+  // Scroll to bottom when messages change or when switching threads/projects
+  useEffect(() => {
+    scrollToBottom();
+  }, [messages, currentThread]);
+  
+  // Also scroll on initial load
+  useEffect(() => {
+    scrollToBottom();
+  }, []);
 
   // Debug logging
   console.log('🔍 ProjectChatArea render:', {
@@ -53,46 +57,54 @@ export const ProjectChatArea: React.FC = () => {
     messagesCount: messages.length,
     testCounter
   });
-  const {
-    isScrubbing,
-    scrubberResult,
-    showPreview,
-    originalText,
-    scrubText,
-    confirmSend,
-    cancelSend,
-    editMessage,
-    reopenPreview,
-    clearScrubberResult
-  } = usePrivacyScrubber();
 
   const [inputValue, setInputValue] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const [ragContext, setRagContext] = useState<string>('');
+  const [ragContext, setRagContext] = useState('');
   const [isExtracting, setIsExtracting] = useState(false);
-  const [attachmentSettings, setAttachmentSettings] = useState<AttachmentSettings | null>(null);
-  const [currentScrubberAttachmentId, setCurrentScrubberAttachmentId] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const extractorRegistry = new ExtractorRegistry();
 
-  useEffect(() => {
-    AttachmentStorage.getSettings().then(setAttachmentSettings);
-  }, []);
+  // Privacy scrubber hook
+  const {
+    isScrubbing,
+    showPreview,
+    scrubberResult,
+    originalText,
+    scrubText,
+    confirmSend,
+    cancelSend,
+    reopenPreview,
+    editMessage,
+    clearScrubberResult
+  } = usePrivacyScrubber();
 
-  const handleFileSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const files = event.target.files;
-    if (!files) return;
+  // Attachment settings (placeholder)
+  const attachmentSettings = {
+    enabled: true,
+    maxFileSize: 10 * 1024 * 1024, // 10MB
+    allowedTypes: ['.txt', '.md', '.csv', '.json', '.log']
+  };
 
+  // Handle file selection
+  const handleFileSelect = async (files: FileList) => {
     setIsExtracting(true);
     const newAttachments: Attachment[] = [];
 
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
       
-      if (!isSupportedFileType(file)) {
-        setErrorMessage(`Unsupported file type: ${file.name}`);
+      // Check file size
+      if (file.size > attachmentSettings.maxFileSize) {
+        setErrorMessage(`File ${file.name} is too large. Maximum size is ${formatFileSize(attachmentSettings.maxFileSize)}.`);
+        setTimeout(() => setErrorMessage(''), 5000);
+        continue;
+      }
+
+      // Check file type
+      const fileExtension = '.' + file.name.split('.').pop()?.toLowerCase();
+      if (!attachmentSettings.allowedTypes.includes(fileExtension)) {
+        setErrorMessage(`File type ${fileExtension} is not supported.`);
         setTimeout(() => setErrorMessage(''), 5000);
         continue;
       }
@@ -102,57 +114,38 @@ export const ProjectChatArea: React.FC = () => {
         name: file.name,
         size: file.size,
         type: file.type,
-        file,
         status: 'pending',
+        file
       };
+      
+      console.log('📎 Created attachment:', {
+        id: attachment.id,
+        name: attachment.name,
+        size: attachment.size,
+        type: attachment.type,
+        hasFile: !!attachment.file,
+        fileName: attachment.file?.name
+      });
 
-      try {
-        // Extract and scrub the attachment
-        const result = await extractorRegistry.extractAndScrub(attachment, async (text: string) => {
-          const scrubResult = await scrubText(text);
-          return scrubResult || { original: text, sanitised: text, spans: [] };
-        });
-        
-        const updatedAttachment = {
-          ...attachment,
-          extractResult: result.extractResult,
-          scrubResult: result.scrubResult?.sanitised,
-          status: result.extractResult.status === 'success' 
-            ? (result.scrubResult && result.scrubResult.spans.length > 0 ? 'scrubbed' : 'parsed')
-            : 'failed' as AttachmentStatus
-        };
-
-        // If there are redactions, show preview
-        if (result.scrubResult && result.scrubResult.spans.length > 0) {
-          setCurrentScrubberAttachmentId(attachment.id);
-          // The hook will handle showing the preview
-        }
-
-        newAttachments.push(updatedAttachment);
-      } catch (error) {
-        console.error('Failed to process attachment:', error);
-        newAttachments.push({
-          ...attachment,
-          status: 'failed' as AttachmentStatus
-        });
-      }
+      newAttachments.push(attachment);
     }
 
-    setIsExtracting(false);
     setAttachments(prev => [...prev, ...newAttachments]);
-
-    // Clear the input
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
+    setIsExtracting(false);
   };
 
-  const handleConfirmSend = () => {
-    const scrubbedText = confirmSend();
-    if (!scrubbedText || !currentProject) return;
+  // Handle privacy scrubber confirmation
+  const handleConfirmSend = async () => {
+    if (!scrubberResult || !currentProject) return;
 
     // Send the scrubbed message
+    const scrubbedText = scrubberResult.sanitised;
+    console.log('🔒 Sending scrubbed text:', scrubbedText);
     setInputValue(scrubbedText);
+    
+    // Clear scrubber state to close modal
+    clearScrubberResult();
+    
     // Trigger the actual send
     const fakeEvent = new Event('submit') as any;
     fakeEvent.preventDefault = () => {};
@@ -160,12 +153,6 @@ export const ProjectChatArea: React.FC = () => {
   };
 
   const removeAttachment = (attachmentId: string) => {
-    // If this attachment generated the current scrubber result, clear the preview completely
-    if (currentScrubberAttachmentId === attachmentId) {
-      clearScrubberResult();
-      setCurrentScrubberAttachmentId(null);
-    }
-    
     setAttachments(prev => prev.filter(att => att.id !== attachmentId));
   };
 
@@ -179,16 +166,18 @@ export const ProjectChatArea: React.FC = () => {
   };
 
   const handleReopenPreview = () => {
-    console.log('🧹 handleReopenPreview called', {
+    console.log('🔄 Reopening preview with current state:', {
       hasScrubberResult: !!scrubberResult,
       hasOriginalText: !!originalText,
-      currentInput: inputValue.trim()
+      currentInput: inputValue.trim(),
+      hasAttachments: attachments.length > 0,
+      attachmentCount: attachments.length
     });
     
     if (scrubberResult && originalText) {
       console.log('🔄 Reopening existing preview');
       reopenPreview();
-    } else if (inputValue.trim()) {
+    } else if (inputValue.trim() || attachments.length > 0) {
       console.log('🔄 Scrubbing new input to show preview');
       // If no existing result, scrub the current input
       handleScrubDraft();
@@ -198,7 +187,17 @@ export const ProjectChatArea: React.FC = () => {
   };
 
   const handleScrubDraft = async () => {
-    if (!inputValue.trim() || isSubmitting) {
+    console.log('🔍 handleScrubDraft called:', {
+      hasText: !!inputValue.trim(),
+      textLength: inputValue.trim().length,
+      hasAttachments: attachments.length > 0,
+      attachmentCount: attachments.length,
+      isSubmitting,
+      attachments: attachments.map(a => ({ id: a.id, name: a.name, size: a.size }))
+    });
+    
+    if ((!inputValue.trim() && attachments.length === 0) || isSubmitting) {
+      console.log('❌ Early return - no content or already submitting');
       return;
     }
 
@@ -206,8 +205,41 @@ export const ProjectChatArea: React.FC = () => {
     setErrorMessage('Scrubbing message...');
     
     try {
+      // Combine text and attachment content for scrubbing
+      let contentToScrub = inputValue.trim();
+      
+      // Add attachment content if available
+      if (attachments.length > 0) {
+        const attachmentContents = await Promise.all(attachments.map(async (att) => {
+          try {
+            // Extract actual content from the attachment
+            const { ExtractorRegistry } = await import('../services/ExtractorRegistry');
+            const registry = new ExtractorRegistry();
+            const extractResult = await registry.extract(att);
+            
+            console.log('📎 Extracted content from', att.name, ':', {
+              chars: extractResult.extractedChars,
+              preview: extractResult.originalText?.substring(0, 100) + '...'
+            });
+            
+            return `Attachment: ${att.name}\n${extractResult.originalText || 'No content extracted'}`;
+          } catch (error) {
+            console.error('❌ Failed to extract content from', att.name, ':', error);
+            return `Attachment: ${att.name} (Failed to extract content)`;
+          }
+        }));
+        
+        contentToScrub = contentToScrub ? 
+          `${contentToScrub}\n\n${attachmentContents.join('\n\n')}` : 
+          attachmentContents.join('\n\n');
+      }
+      
+      console.log('📝 Content to scrub:', contentToScrub);
+      
       // Use the hook's scrubText function which handles the preview modal
-      const result = await scrubText(inputValue.trim());
+      const result = await scrubText(contentToScrub);
+      
+      console.log('✅ Scrub result:', result);
       
       if (!result) {
         setErrorMessage('Failed to scrub message for privacy protection.');
@@ -228,13 +260,14 @@ export const ProjectChatArea: React.FC = () => {
         // Force show preview even if no redactions found
         // We need to manually trigger the preview since the hook only shows it for redactions
         setTimeout(() => {
-          if (scrubberResult && originalText === inputValue.trim()) {
+          if (scrubberResult && originalText === contentToScrub) {
             reopenPreview();
           }
         }, 100);
       }
       
     } catch (error) {
+      console.error('❌ Scrub error:', error);
       setErrorMessage('Failed to scrub message for privacy protection.');
       setTimeout(() => setErrorMessage(''), 5000);
     } finally {
@@ -245,14 +278,16 @@ export const ProjectChatArea: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    if (!inputValue.trim() && attachments.length === 0) return;
-    if (!currentProject) return;
-    if (isSubmitting) return;
-
+    if (!currentProject || !currentThread || !inputValue.trim()) return;
+    
+    // Clear input immediately for better UX
+    const messageContent = inputValue.trim();
+    setInputValue('');
+    
+    setIsSubmitting(true);
+    setErrorMessage('');
+    
     try {
-      setIsSubmitting(true);
-
-      // Check if API keys are configured
       const provider = currentProject.chat_provider as ModelProvider;
       if (!provider) {
         setErrorMessage('Please configure a chat provider in project settings.');
@@ -268,14 +303,12 @@ export const ProjectChatArea: React.FC = () => {
         return;
       }
 
-      let messageContent = inputValue.trim();
-      
       // Add attachment info to message if any
       if (attachments.length > 0) {
         const attachmentInfo = attachments.map(att => 
           `[Attached: ${att.name}${att.extractResult ? ` (${att.extractResult.extractedChars} chars extracted)` : ''}]`
         ).join('\n');
-        messageContent = `${messageContent}\n\n${attachmentInfo}`;
+        finalMessageContent = `${messageContent}\n\n${attachmentInfo}`;
       }
 
       // Get RAG context if enabled
@@ -291,7 +324,7 @@ export const ProjectChatArea: React.FC = () => {
       const userMessage = {
         id: crypto.randomUUID(),
         role: 'user' as const,
-        content: messageContent,
+        content: finalMessageContent,
         thread_id: currentThread!.id,
         include_in_context: true,
         created_at: Date.now(),
@@ -299,10 +332,7 @@ export const ProjectChatArea: React.FC = () => {
           id: att.id,
           name: att.name,
           size: att.size,
-          type: att.type,
-          status: att.status,
-          extractResult: att.extractResult,
-          scrubResult: att.scrubResult
+          type: att.type
         }))
       };
 
@@ -314,6 +344,7 @@ export const ProjectChatArea: React.FC = () => {
       const apiKey = getApiKey(provider);
       const chatClient = ModelFactoryV2.createClient(provider, apiKey);
 
+      // Prepare messages for AI
       const chatMessages = [
         ...(currentProject.system_prompt ? [{
           role: 'system' as const,
@@ -325,10 +356,11 @@ export const ProjectChatArea: React.FC = () => {
         }] : []),
         {
           role: 'user' as const,
-          content: messageContent
+          content: finalMessageContent
         }
       ];
 
+      // Add AI response
       const aiMessage: any = {
         id: crypto.randomUUID(),
         role: 'assistant' as const,
@@ -342,6 +374,10 @@ export const ProjectChatArea: React.FC = () => {
       };
       console.log('🤖 Adding AI message:', aiMessage);
       await addMessage(aiMessage);
+      
+      // Clear attachments and RAG context (input already cleared at beginning)
+      setAttachments([]);
+      setRagContext('');
     } catch (error) {
       console.error('Failed to send message:', error);
       setErrorMessage('Failed to send message. Please try again.');
@@ -358,60 +394,45 @@ export const ProjectChatArea: React.FC = () => {
     }
   };
 
-  if (!currentProject) {
+  if (!currentProject || !currentThread) {
     return (
       <div className="flex-1 flex items-center justify-center bg-gray-50">
         <div className="text-center">
-          <h2 className="text-xl font-semibold text-gray-700 mb-2">No Project Selected</h2>
-          <p className="text-gray-500">Select a project to start chatting</p>
-          <button 
-            onClick={() => setTestCounter(prev => prev + 1)}
-            className="mt-4 px-4 py-2 bg-blue-500 text-white rounded"
-          >
-            Test React Re-render (Counter: {testCounter})
-          </button>
+          <div className="text-gray-500 mb-4">
+            {currentProject ? 'Select or create a thread to start chatting' : 'Select or create a project to start chatting'}
+          </div>
         </div>
       </div>
     );
   }
 
-  if (!currentThread) {
-    return (
-      <div className="flex-1 flex items-center justify-center bg-gray-50">
-        <div className="text-center">
-          <h2 className="text-xl font-semibold text-gray-700 mb-2">No Thread Selected</h2>
-          <p className="text-gray-500">Select or create a thread to start chatting</p>
-        </div>
-      </div>
-    );
-  }
-
-  const hasRAGContext = ragContext.length > 0;
+  const hasRAGContext = !!ragContext;
 
   return (
     <div className="flex-1 flex flex-col bg-white">
-      {/* Header */}
+      {/* Chat Header */}
       <div className="border-b border-gray-200 px-6 py-4">
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-lg font-semibold text-gray-900">{currentProject.name}</h2>
             <p className="text-sm text-gray-500">{currentThread.name}</p>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2">
             {hasRAGContext && (
-              <div className="flex items-center gap-2 text-sm text-green-600">
-                <span>🔍</span>
-                <span>RAG Context</span>
+              <div className="px-2 py-1 bg-green-100 text-green-700 text-xs rounded-full">
+                RAG Active
               </div>
             )}
-            <div className="text-sm text-gray-500">
-              {getProviderDisplayName(currentProject.chat_provider as ModelProvider)} • {currentProject.chat_model}
-            </div>
+            {isSubmitting && (
+              <div className="px-2 py-1 bg-blue-100 text-blue-700 text-xs rounded-full">
+                Sending...
+              </div>
+            )}
           </div>
         </div>
       </div>
 
-      {/* Messages */}
+      {/* Messages Area */}
       <div className="flex-1 overflow-y-auto px-6 py-4">
         {messages.length === 0 ? (
           <div className="text-center text-gray-500 mt-8">
@@ -441,6 +462,7 @@ export const ProjectChatArea: React.FC = () => {
             })}
           </div>
         )}
+        <div ref={messagesEndRef} />
       </div>
 
       {/* Input Area */}
@@ -455,35 +477,27 @@ export const ProjectChatArea: React.FC = () => {
           </div>
         )}
 
+        {/* RAG Context Display */}
+        {hasRAGContext && (
+          <div className="mb-3 bg-green-50 border border-green-200 rounded-lg p-3">
+            <div className="text-sm text-green-800">
+              <div className="font-medium mb-1">📚 RAG Context:</div>
+              <div className="text-xs">{ragContext}</div>
+            </div>
+          </div>
+        )}
+
         {/* Attachments */}
         {attachments.length > 0 && (
           <div className="mb-3 flex flex-wrap gap-2">
-            {attachments.map((attachment) => (
-              <div
-                key={attachment.id}
-                className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm ${
-                  attachment.status === 'scrubbed' ? 'bg-green-100 text-green-800' :
-                  attachment.status === 'parsed' ? 'bg-blue-100 text-blue-800' :
-                  attachment.status === 'failed' ? 'bg-red-100 text-red-800' :
-                  'bg-gray-100 text-gray-800'
-                }`}
-              >
-                <span>📎</span>
-                <span className="truncate max-w-xs">{attachment.name}</span>
-                <span className="text-gray-500">({formatFileSize(attachment.size)})</span>
-                <span className="text-xs">
-                  {attachment.status === 'scrubbed' && attachment.extractResult ? 
-                    `${attachment.extractResult.extractedChars} chars scrubbed` : 
-                    attachment.status === 'parsed' && attachment.extractResult ?
-                    `${attachment.extractResult.extractedChars} chars` :
-                    attachment.status
-                  }
-                </span>
+            {attachments.map(att => (
+              <div key={att.id} className="flex items-center gap-2 bg-gray-100 rounded-lg px-3 py-2">
+                <span className="text-sm text-gray-700">{att.name}</span>
                 <button
-                  onClick={() => removeAttachment(attachment.id)}
-                  className="text-red-500 hover:text-red-700"
+                  onClick={() => removeAttachment(att.id)}
+                  className="text-gray-500 hover:text-red-500"
                 >
-                  ✕
+                  ×
                 </button>
               </div>
             ))}
@@ -498,58 +512,66 @@ export const ProjectChatArea: React.FC = () => {
               onKeyDown={handleKeyDown}
               placeholder="Type your message..."
               className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
-              rows={1}
+              rows={3}
               disabled={isSubmitting}
             />
           </div>
-
+          
           <div className="flex gap-2">
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              onChange={handleFileSelect}
-              className="hidden"
-              accept=".txt,.md,.pdf,.doc,.docx,.js,.ts,.jsx,.tsx,.py,.java,.cpp,.c,.cc,.html,.htm,.css,.scss,.sass,.json,.xml,.yaml,.yml,.jpg,.jpeg,.png,.gif,.svg,.webp,.mp4,.avi,.mov,.wmv,.mp3,.wav,.flac,.ogg,.zip,.rar,.7z,.tar,.gz"
-            />
             <button
               type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="px-4 py-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
-              disabled={isSubmitting || isExtracting}
+              onClick={() => {
+                const input = document.createElement('input');
+                input.type = 'file';
+                input.multiple = true;
+                input.accept = '.txt,.md,.csv,.json,.log';
+                input.onchange = (e) => {
+                  const files = (e.target as HTMLInputElement).files;
+                  if (files) {
+                    handleFileSelect(files);
+                  }
+                };
+                input.click();
+              }}
+              disabled={isSubmitting}
+              className="px-4 py-2 bg-green-100 text-green-700 rounded-lg hover:bg-green-200 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium"
               title="Attach files"
             >
-              📎
+              📎 Attach
             </button>
+            
             <button
               type="button"
               onClick={handleReopenPreview}
-              disabled={isSubmitting || isExtracting}
-              className="px-4 py-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              title="Scrub message for privacy (click to review or re-scrub)"
+              disabled={isSubmitting || (!inputValue.trim() && attachments.length === 0)}
+              className="px-4 py-2 bg-purple-100 text-purple-700 rounded-lg hover:bg-purple-200 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium"
+              title="Scrub for sensitive information"
             >
-              🧹
+              🔍 Scrub
             </button>
+            
             <button
               type="submit"
-              disabled={isSubmitting || isExtracting || (!inputValue.trim() && attachments.length === 0)}
-              className="px-6 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              disabled={isSubmitting || !inputValue.trim()}
+              className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed font-medium"
             >
-              {isSubmitting ? 'Sending...' : isExtracting ? 'Processing...' : 'Send'}
+              {isSubmitting ? 'Sending...' : 'Send'}
             </button>
           </div>
         </form>
       </div>
-      
+
       {/* Privacy Preview Modal */}
-      <PrivacyPreviewModal 
-        isOpen={showPreview}
-        originalText={originalText}
-        scrubberResult={scrubberResult}
-        onConfirm={handleConfirmSend}
-        onCancel={cancelSend}
-        onEdit={handleEditMessage}
-      />
+      {showPreview && scrubberResult && (
+        <PrivacyPreviewModal
+          isOpen={showPreview}
+          originalText={originalText || ''}
+          scrubberResult={scrubberResult}
+          onConfirm={handleConfirmSend}
+          onCancel={cancelSend}
+          onEdit={handleEditMessage}
+        />
+      )}
     </div>
   );
 };

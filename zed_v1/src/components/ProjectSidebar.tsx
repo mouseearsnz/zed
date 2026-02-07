@@ -30,6 +30,7 @@ export const ProjectSidebar: React.FC = () => {
   } = useProjectStorageContext();
 
   const [showProjectSettings, setShowProjectSettings] = React.useState(false);
+  const [activeTab, setActiveTab] = React.useState<'files' | 'threads'>('files');
 
   const handleAttachFile = async (file: File) => {
     if (!currentProject) return;
@@ -60,9 +61,34 @@ export const ProjectSidebar: React.FC = () => {
         isLoading={isLoading}
       />
 
-      {/* Project Settings Button */}
+      {/* Project Tabs */}
       {currentProject && (
         <div className="px-4 py-2 border-b border-gray-200">
+          {/* Tab Navigation */}
+          <div className="flex space-x-1 mb-4">
+            <button
+              onClick={() => setActiveTab('files')}
+              className={`flex-1 text-xs px-3 py-2 rounded-t-lg transition-colors ${
+                activeTab === 'files' 
+                  ? 'bg-blue-500 text-white' 
+                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+              }`}
+            >
+              📁 Files
+            </button>
+            <button
+              onClick={() => setActiveTab('threads')}
+              className={`flex-1 text-xs px-3 py-2 rounded-t-lg transition-colors ${
+                activeTab === 'threads' 
+                  ? 'bg-blue-500 text-white' 
+                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+              }`}
+            >
+              💬 Threads
+            </button>
+          </div>
+          
+          {/* Project Settings Button */}
           <button
             onClick={() => setShowProjectSettings(true)}
             className="w-full text-xs bg-gray-100 text-gray-700 px-2 py-1.5 rounded hover:bg-gray-200 transition-colors flex items-center justify-center gap-1 mb-2"
@@ -86,30 +112,33 @@ export const ProjectSidebar: React.FC = () => {
           )}
         </div>
       )}
-
-      {/* Thread List */}
+      
+      {/* Tab Content */}
       {currentProject && (
         <div className="flex-1 overflow-y-auto">
-          <ThreadList
-            threads={threads}
-            currentThread={currentThread}
-            currentProjectId={currentProject?.id || ''}
-            onSelectThread={selectThread}
-            onCreateThread={createThread}
-            onRenameThread={renameThread}
-            onDeleteThread={deleteThread}
-            isLoading={isLoading}
-          />
-
-          {/* Project Files */}
-          <ProjectFiles
-            documents={documents}
-            onAttachFile={handleAttachFile}
-            onDetachDocument={detachDocument}
-            onSetDocumentPinned={setDocumentPinned}
-            onSetDocumentWatched={setDocumentWatched}
-            isLoading={isLoading}
-          />
+          {activeTab === 'files' && (
+            <ProjectFiles
+              documents={documents}
+              onAttachFile={handleAttachFile}
+              onDetachDocument={detachDocument}
+              onSetDocumentPinned={setDocumentPinned}
+              onSetDocumentWatched={setDocumentWatched}
+              isLoading={isLoading}
+            />
+          )}
+          
+          {activeTab === 'threads' && (
+            <ThreadList
+              threads={threads}
+              currentThread={currentThread}
+              currentProjectId={currentProject?.id || ''}
+              onSelectThread={selectThread}
+              onCreateThread={createThread}
+              onRenameThread={renameThread}
+              onDeleteThread={deleteThread}
+              isLoading={isLoading}
+            />
+          )}
         </div>
       )}
 

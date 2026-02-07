@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Project, ProjectSettings as ProjectSettingsType, ModelProvider } from '../types';
+import { useModelSelection } from '../hooks/useModelSelection';
+import { useApiKeys } from '../hooks/useApiKeys';
 
 interface ProjectSettingsProps {
   project: Project | null;
@@ -12,24 +14,6 @@ const MODEL_PROVIDERS: { value: ModelProvider; label: string }[] = [
   { value: 'openai', label: 'OpenAI' },
   { value: 'anthropic', label: 'Anthropic' },
   { value: 'google', label: 'Google' },
-];
-
-const OPENAI_MODELS = [
-  'gpt-4',
-  'gpt-4-turbo',
-  'gpt-3.5-turbo',
-  'gpt-3.5-turbo-16k',
-];
-
-const ANTHROPIC_MODELS = [
-  'claude-3-opus-20240229',
-  'claude-3-sonnet-20240229',
-  'claude-3-haiku-20240307',
-];
-
-const GOOGLE_MODELS = [
-  'gemini-pro',
-  'gemini-pro-vision',
 ];
 
 const CHAT_MODES = [
@@ -54,6 +38,10 @@ export const ProjectSettings: React.FC<ProjectSettingsProps> = ({
   });
   const [isSaving, setIsSaving] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
+  
+  // Use dynamic model fetching
+  const { getModelsForProvider, isLoadingModels } = useModelSelection();
+  const { getApiKey } = useApiKeys();
 
   useEffect(() => {
     if (project) {
@@ -92,16 +80,8 @@ export const ProjectSettings: React.FC<ProjectSettingsProps> = ({
   };
 
   const getAvailableModels = () => {
-    switch (settings.chat_provider) {
-      case 'openai':
-        return OPENAI_MODELS;
-      case 'anthropic':
-        return ANTHROPIC_MODELS;
-      case 'google':
-        return GOOGLE_MODELS;
-      default:
-        return [];
-    }
+    if (!settings.chat_provider) return [];
+    return getModelsForProvider(settings.chat_provider as ModelProvider);
   };
 
   if (!isOpen || !project) {
@@ -109,8 +89,8 @@ export const ProjectSettings: React.FC<ProjectSettingsProps> = ({
   }
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-lg shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center z-50" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="bg-white rounded-lg shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <div className="sticky top-0 bg-white border-b border-gray-200 px-6 py-4">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold text-gray-900">
@@ -157,13 +137,18 @@ export const ProjectSettings: React.FC<ProjectSettingsProps> = ({
                   <select
                     value={settings.chat_model || ''}
                     onChange={(e) => handleSettingChange('chat_model', e.target.value || undefined)}
-                    disabled={!settings.chat_provider}
+                    disabled={!settings.chat_provider || isLoadingModels[settings.chat_provider as ModelProvider]}
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-gray-100"
                   >
-                    <option value="">Select model...</option>
+                    <option value="">
+                      {isLoadingModels[settings.chat_provider as ModelProvider] 
+                        ? 'Loading models...' 
+                        : 'Select model...'
+                      }
+                    </option>
                     {getAvailableModels().map(model => (
-                      <option key={model} value={model}>
-                        {model}
+                      <option key={model.id} value={model.id}>
+                        {model.name}
                       </option>
                     ))}
                   </select>
