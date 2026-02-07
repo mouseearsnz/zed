@@ -35,6 +35,8 @@ export const ProjectSidebar: React.FC = () => {
   const handleAttachFile = async (file: File) => {
     if (!currentProject) return;
 
+    console.log('📎 [RAG] Attaching file:', file.name, 'Size:', file.size, 'Type:', file.type);
+
     // Create a simple doc metadata object
     const metadata = {
       size: file.size,
@@ -42,12 +44,41 @@ export const ProjectSidebar: React.FC = () => {
       lastModified: file.lastModified,
     };
 
-    await attachDocument({
+    const docData = {
       docId: `file_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
       filename: file.name,
       docPath: URL.createObjectURL(file), // For now, use blob URL
       metadataJson: JSON.stringify(metadata),
-    });
+    };
+
+    console.log('📎 [RAG] Document data created:', { docId: docData.docId, filename: docData.filename });
+    
+    await attachDocument(docData);
+    console.log('✅ [RAG] File attached successfully');
+    
+    // Always process document for RAG (check project settings inside)
+    console.log('🚀 [RAG] Processing document for RAG indexing...');
+    try {
+      const { RAGService } = await import('../services/RAGService');
+      
+      // Create proper ProjectDocument object
+      const projectDoc = {
+        id: `doc_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+        project_id: currentProject.id,
+        doc_id: docData.docId,
+        filename: docData.filename,
+        doc_path: docData.docPath,
+        metadata_json: docData.metadataJson,
+        pinned: false,
+        watched: false,
+        created_at: Date.now()
+      };
+      
+      await RAGService.processAndIndexDocument(projectDoc);
+      console.log('✅ [RAG] Document processed and indexed successfully');
+    } catch (error) {
+      console.error('❌ [RAG] Failed to process document for RAG:', error);
+    }
   };
 
   return (

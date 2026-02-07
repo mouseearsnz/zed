@@ -315,11 +315,28 @@ export const ProjectChatArea: React.FC = () => {
 
       // Get RAG context if enabled
       let ragContextText = '';
+      console.log('🔍 [RAG] Checking RAG conditions...');
+      console.log('🔍 [RAG] Project RAG enabled:', currentProject.rag_enabled);
+      console.log('🔍 [RAG] Documents count:', documents.length);
+      console.log('🔍 [RAG] Documents:', documents.map(doc => ({ id: doc.id, filename: doc.filename, pinned: doc.pinned })));
+      
       if (currentProject.rag_enabled && documents.length > 0) {
+        console.log('✅ [RAG] RAG is enabled and documents exist, generating context...');
         const ragService = new RAGService();
-        // For now, just use document names as context
-        ragContextText = `Available documents: ${documents.map(doc => doc.filename).join(', ')}`;
+        
+        // Use proper RAG service to get context
+        const ragContext = await RAGService.createRAGContext(
+          finalMessageContent,
+          documents,
+          currentProject
+        );
+        
+        ragContextText = ragContext.context;
+        console.log('📝 [RAG] Generated context:', ragContextText);
         setRagContext(ragContextText);
+        console.log('✅ [RAG] RAG context set in state');
+      } else {
+        console.log('⏭️ [RAG] RAG not active - either disabled or no documents');
       }
 
       // Create user message
@@ -361,6 +378,14 @@ export const ProjectChatArea: React.FC = () => {
           content: finalMessageContent
         }
       ];
+
+      console.log('💬 [RAG] Final chat messages structure:');
+      console.log('💬 [RAG] System prompt present:', !!currentProject.system_prompt);
+      console.log('💬 [RAG] RAG context present:', !!ragContextText);
+      console.log('💬 [RAG] Total messages in array:', chatMessages.length);
+      if (ragContextText) {
+        console.log('💬 [RAG] RAG context being sent to AI:', ragContextText);
+      }
 
       // Add AI response
       const aiMessage: any = {

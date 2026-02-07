@@ -124,6 +124,13 @@ export function useProjectStorage(): ProjectStorageState & ProjectStorageActions
       if (!currentProject && projects.length > 0) {
         currentProject = projects[0]; // Default to first project
         console.log('🎯 Auto-selecting first project:', currentProject.name);
+      } else if (currentProject) {
+        // Find the current project in the updated list
+        const foundProject = projects.find(p => p.id === currentProject.id);
+        if (foundProject) {
+          currentProject = foundProject;
+          console.log('🔄 Refreshing current project:', currentProject.name);
+        }
       }
 
       let threads: ProjectThread[] = [];

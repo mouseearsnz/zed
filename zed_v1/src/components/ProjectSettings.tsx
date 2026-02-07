@@ -68,12 +68,16 @@ export const ProjectSettings: React.FC<ProjectSettingsProps> = ({
   const handleSave = async () => {
     if (!project) return;
 
+    console.log('💾 [RAG] Saving project settings...', settings);
+    console.log('💾 [RAG] RAG enabled in settings:', settings.rag_enabled);
+
     try {
       setIsSaving(true);
       await onUpdateSettings(project.id, settings);
+      console.log('✅ [RAG] Project settings saved successfully');
       setHasChanges(false);
     } catch (error) {
-      console.error('Failed to update project settings:', error);
+      console.error('❌ [RAG] Failed to update project settings:', error);
     } finally {
       setIsSaving(false);
     }
@@ -214,7 +218,10 @@ export const ProjectSettings: React.FC<ProjectSettingsProps> = ({
                   type="checkbox"
                   id="rag_enabled"
                   checked={settings.rag_enabled}
-                  onChange={(e) => handleSettingChange('rag_enabled', e.target.checked)}
+                  onChange={(e) => {
+                  console.log('⚙️ [RAG] RAG setting changed:', e.target.checked);
+                  handleSettingChange('rag_enabled', e.target.checked);
+                }}
                   className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
                 />
                 <label htmlFor="rag_enabled" className="ml-2 block text-sm text-gray-900">
