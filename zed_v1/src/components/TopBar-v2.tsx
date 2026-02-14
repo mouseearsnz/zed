@@ -5,17 +5,16 @@ import { ApiKeysModal } from './ApiKeysModal';
 import { PrivacySettingsModal } from './privacy/PrivacySettingsModal';
 import { PrivacyStorageManager } from '../privacy/storage';
 import { useChatContext } from '../contexts/ChatContext';
-import { useModelSelection, ModelInfo } from '../hooks/useModelSelection';
+import { useModelSelection } from '../hooks/useModelSelection';
 
 export const TopBarV2: React.FC = () => {
   const { currentChat, updateModelProvider } = useChatContext();
   const {
-    availableModels,
-    isLoadingModels,
     selectedModel,
     selectModel,
-    getModelsForProvider,
     getAllModels,
+    refreshModels,
+    isLoadingModels,
   } = useModelSelection();
   
   const [configurationStatus, setConfigurationStatus] = useState<Record<ModelProvider, boolean>>({
@@ -30,6 +29,8 @@ export const TopBarV2: React.FC = () => {
     // Update configuration status when modal closes
     const updateStatus = () => {
       setConfigurationStatus(ApiKeysManager.getConfigurationStatus());
+      // Refresh models when API keys might have changed
+      refreshModels();
     };
 
     updateStatus();
@@ -41,7 +42,19 @@ export const TopBarV2: React.FC = () => {
 
     window.addEventListener('storage', handleStorageChange);
     return () => window.removeEventListener('storage', handleStorageChange);
-  }, [isApiKeysModalOpen, isPrivacyModalOpen]);
+  }, [isApiKeysModalOpen, isPrivacyModalOpen, refreshModels]);
+
+  const allModels = getAllModels();
+  const isAnyModelLoading = Object.values(isLoadingModels).some(loading => loading);
+
+  // Debug logging to help diagnose dropdown issues
+  console.log('🔍 [TOPBAR] Dropdown state:', {
+    allModelsCount: allModels.length,
+    isAnyModelLoading,
+    isLoadingModels,
+    selectedModel: selectedModel?.id,
+    hasModels: allModels.length > 0
+  });
 
   const getPrivacyStatus = () => {
     const storage = PrivacyStorageManager.getInstance();
@@ -53,7 +66,6 @@ export const TopBarV2: React.FC = () => {
   };
 
   const handleModelChange = (modelId: string) => {
-    const allModels = getAllModels();
     console.log(`🔄 [TOPBAR] Model change requested: "${modelId}"`);
     console.log(`📋 [TOPBAR] Available models count: ${allModels.length} total`);
     
@@ -98,10 +110,13 @@ export const TopBarV2: React.FC = () => {
             <select 
               value={selectedModel?.id || currentChat?.modelName || ''}
               onChange={(e) => handleModelChange(e.target.value)}
-              className="px-3 py-1 text-sm bg-white border border-gray-300 rounded-md text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              disabled={isAnyModelLoading}
+              className="px-3 py-1 text-sm bg-white border border-gray-300 rounded-md text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
             >
-              <option value="">Select Model</option>
-              {getAllModels().map((model) => (
+              <option value="">
+                {isAnyModelLoading ? 'Loading models...' : 'Select Model'}
+              </option>
+              {allModels.map((model) => (
                 <option key={model.id} value={model.id}>
                   {getProviderDisplayName(model.provider)} - {model.name}
                   {model.isDefault && ' (Default)'}

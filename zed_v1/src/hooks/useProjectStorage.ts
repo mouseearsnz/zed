@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { getProjectService } from '../services/ProjectService';
 import { getMigrationService } from '../storage/migration';
+import { logger } from '../utils/logger';
 import { 
   Project, 
   ProjectThread, 
@@ -50,9 +51,6 @@ export interface ProjectStorageActions {
 }
 
 export function useProjectStorage(): ProjectStorageState & ProjectStorageActions {
-  const hookId = Math.random().toString(36).substr(2, 9);
-  console.log('🔗 useProjectStorage instance:', hookId);
-  
   const [state, setState] = useState<ProjectStorageState>({
     projects: [],
     currentProject: null,
@@ -64,19 +62,18 @@ export function useProjectStorage(): ProjectStorageState & ProjectStorageActions
     isInitialized: false,
   });
 
-  // Debug logging
+  // Log state changes for debugging
   useEffect(() => {
-    console.log('🔄 ProjectStorage state changed:', {
+    logger.debug('storage:project', 'State changed', {
       currentProject: state.currentProject?.name,
       currentThread: state.currentThread?.name,
       projectsCount: state.projects.length,
-      threadsCount: state.threads.length,
-      messagesCount: state.messages.length
+      messagesCount: state.messages.length,
+      documentsCount: state.documents.length,
     });
-  }, [state.currentProject, state.currentThread, state.projects, state.threads, state.messages]);
+  }, [state]);
 
   const projectService = getProjectService();
-  const migrationService = getMigrationService();
   const currentProjectRef = useRef(state.currentProject);
   const currentThreadRef = useRef(state.currentThread);
 
@@ -92,44 +89,51 @@ export function useProjectStorage(): ProjectStorageState & ProjectStorageActions
   }, []);
 
   const initializeStorage = async () => {
-    console.log('🚀 initializeStorage starting...');
+    logger.info('storage:project', 'Starting storage initialization');
     try {
       setState(prev => ({ ...prev, isLoading: true }));
 
-      // Skip migration for now to get basic functionality working
-      console.log('⚠️ Skipping migration for debugging...');
+      // Run migrations
+      logger.debug('storage:project', 'Running migrations');
+      const migrationService = getMigrationService();
+      await migrationService.checkAndMigrate();
+      logger.debug('storage:project', 'Migrations completed');
       
       // Load initial data
-      console.log('📊 Loading initial data...');
+      logger.debug('storage:project', 'Loading initial data');
       await refreshData();
-      console.log('✅ Initial data loaded');
+      logger.info('storage:project', 'Initial data loaded');
 
       setState(prev => ({ ...prev, isLoading: false, isInitialized: true }));
-      console.log('✅ initializeStorage complete');
+      logger.info('storage:project', 'Storage initialization complete');
     } catch (error) {
-      console.error('❌ Failed to initialize project storage:', error);
+      logger.error('storage:project', 'Failed to initialize project storage', {
+        error: error instanceof Error ? error.message : 'Unknown error'
+      });
       setState(prev => ({ ...prev, isLoading: false, isInitialized: true }));
     }
   };
 
   const refreshData = useCallback(async () => {
-    console.log('🔄 refreshData starting...');
+    logger.debug('storage:project', 'Refreshing data');
     try {
-      console.log('🔄 Calling projectService.listProjects()...');
       const projects = await projectService.listProjects();
-      console.log('📋 Found projects:', projects.length, projects.map(p => p.name));
+      logger.debug('storage:project', 'Found projects', { 
+        count: projects.length, 
+        names: projects.map(p => p.name) 
+      });
       
       // Set current project if not set
       let currentProject = currentProjectRef.current;
       if (!currentProject && projects.length > 0) {
         currentProject = projects[0]; // Default to first project
-        console.log('🎯 Auto-selecting first project:', currentProject.name);
+        logger.debug('storage:project', 'Auto-selecting first project', { name: currentProject.name });
       } else if (currentProject) {
         // Find the current project in the updated list
-        const foundProject = projects.find(p => p.id === currentProject.id);
+        const foundProject = projects.find(p => p.id === currentProject!.id);
         if (foundProject) {
           currentProject = foundProject;
-          console.log('🔄 Refreshing current project:', currentProject.name);
+          logger.debug('storage:project', 'Refreshing current project', { name: currentProject.name });
         }
       }
 
@@ -140,17 +144,20 @@ export function useProjectStorage(): ProjectStorageState & ProjectStorageActions
 
       if (currentProject) {
         threads = await projectService.listThreads(currentProject.id);
-        console.log('🧵 Found threads:', threads.length, threads.map(t => t.name));
+        logger.debug('storage:project', 'Found threads', { 
+          count: threads.length, 
+          names: threads.map(t => t.name) 
+        });
         
         currentThread = threads.length > 0 ? threads[0] : null;
         if (currentThread) {
-          console.log('🎯 Auto-selecting first thread:', currentThread.name);
+          logger.debug('storage:project', 'Auto-selecting first thread', { name: currentThread.name });
           messages = await projectService.listMessages(currentProject.id, currentThread.id);
-          console.log('💬 Found messages:', messages.length);
+          logger.debug('storage:project', 'Found messages', { count: messages.length });
         }
         
         documents = await projectService.listProjectDocs(currentProject.id);
-        console.log('📄 Found documents:', documents.length);
+        logger.debug('storage:project', 'Found documents', { count: documents.length });
       }
 
       setState(prev => ({
@@ -163,9 +170,11 @@ export function useProjectStorage(): ProjectStorageState & ProjectStorageActions
         documents,
       }));
       
-      console.log('✅ refreshData complete');
+      logger.info('storage:project', 'Data refresh complete');
     } catch (error) {
-      console.error('❌ Failed to refresh data:', error);
+      logger.error('storage:project', 'Failed to refresh data', {
+        error: error instanceof Error ? error.message : 'Unknown error'
+      });
     }
   }, [projectService]);
 

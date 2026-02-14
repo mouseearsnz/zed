@@ -1,4 +1,5 @@
 import { BaseModelClient } from './internal';
+import { logger } from '../../utils/logger';
 
 /**
  * Google Model Client Implementation
@@ -56,17 +57,17 @@ getApiVersionForModel(model: string): 'v1' | 'v1beta' {
       const apiVersion = this.getApiVersionForModel(model);
       const endpoint = this.buildGenerateContentUrl(model);
       
-      // Safe logging (dev only)
-      console.log('Google API Request:', {
-        provider: 'google',
-        model,
-        apiVersion,
-        endpoint: endpoint // Log full endpoint for debugging
-      });
-      
       // Real Google Gemini API implementation
       const lastMessage = messages[messages.length - 1];
       const prompt = lastMessage?.content || '';
+      
+      // Log the full request for debugging
+      logger.debug('api:google', 'Sending request to Google', {
+        model,
+        apiVersion,
+        endpoint: endpoint,
+        promptLength: prompt.length,
+      });
       
       // Call Google Gemini API with dynamic endpoint
       const response = await fetch(endpoint, {
@@ -94,7 +95,7 @@ getApiVersionForModel(model: string): 'v1' | 'v1beta' {
         const errorText = await response.text();
         const truncatedError = errorText.length > 500 ? errorText.substring(0, 500) + '...' : errorText;
         
-        console.error('Google API Error:', {
+        logger.error('api:google', 'API Error', {
           status: response.status,
           error: truncatedError
         });
@@ -111,12 +112,20 @@ getApiVersionForModel(model: string): 'v1' | 'v1beta' {
       const data = await response.json();
       const generatedText = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
       
+      // Log the full API response for debugging
+      logger.info('api:google', 'Received API response', {
+        status: response.status,
+        candidates: data.candidates?.length,
+        usageMetadata: data.usageMetadata,
+        generatedTextLength: generatedText.length,
+      });
+      
       return generatedText || this.handleError('No response from API', 'Message sending');
     } catch (error) {
-      console.error('Google API Network Error:', {
-        error: error.message || 'Unknown network error'
+      logger.error('api:google', 'Network Error', {
+        error: error instanceof Error ? error.message : 'Unknown network error'
       });
-      return Promise.resolve(this.handleError(error.message || 'Network error', 'Message sending'));
+      return Promise.resolve(this.handleError(error instanceof Error ? error.message : 'Network error', 'Message sending'));
     }
   }
 
@@ -126,7 +135,7 @@ getApiVersionForModel(model: string): 'v1' | 'v1beta' {
     }
 
     try {
-      console.log('Fetching Google models...');
+      logger.debug('api:google', 'Returning known models list');
       
       // Google doesn't have a public models endpoint, so we'll return known models
       // In a real implementation, you might maintain a list of known models
@@ -140,10 +149,12 @@ getApiVersionForModel(model: string): 'v1' | 'v1beta' {
         'gemini-pro-vision'
       ];
 
-      console.log(`Returning ${knownModels.length} Google models`);
+      logger.info('api:google', `Returning ${knownModels.length} known models`);
       return knownModels;
     } catch (error) {
-      console.error('Error validating Google API key:', error);
+      logger.error('api:google', 'Error validating API key', {
+        error: error instanceof Error ? error.message : 'Unknown error'
+      });
       return Promise.resolve([]);
     }
   }

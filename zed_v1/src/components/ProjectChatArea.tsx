@@ -7,6 +7,7 @@ import { Attachment } from '../services/ExtractorRegistry';
 import { ModelFactoryV2 } from '../services/model-factory-v2';
 import { RAGService } from '../services/RAGService';
 import { PrivacyPreviewModal } from './privacy/PrivacyPreviewModal';
+import { logger } from '../utils/logger';
 
 const formatTime = (timestamp: number) => {
   return new Date(timestamp).toLocaleTimeString();
@@ -21,19 +22,17 @@ const formatFileSize = (bytes: number) => {
 };
 
 export const ProjectChatArea: React.FC = () => {
-  console.log('🚀 ProjectChatArea component is rendering!');
-  
-  // Test if React re-rendering works at all
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const [testCounter, setTestCounter] = useState(0);
-  
-  // Simple render counter to test re-rendering
   const renderCount = useRef(0);
-  renderCount.current += 1;
-  console.log('🎨 ProjectChatArea render #', renderCount.current);
-
+  
   const { currentProject, currentThread, messages, addMessage, documents } = useProjectStorageContext();
   const { isConfigured, getApiKey } = useApiKeys();
+  
+  // Log render summaries when messages change
+  useEffect(() => {
+    renderCount.current += 1;
+    logger.renderSummary('ProjectChatArea', messages.length, messages[messages.length - 1]?.id);
+  }, [messages]);
   
   // Function to scroll to bottom of chat
   const scrollToBottom = () => {
@@ -49,14 +48,6 @@ export const ProjectChatArea: React.FC = () => {
   useEffect(() => {
     scrollToBottom();
   }, []);
-
-  // Debug logging
-  console.log('🔍 ProjectChatArea render:', {
-    currentProject: currentProject?.name,
-    currentThread: currentThread?.name,
-    messagesCount: messages.length,
-    testCounter
-  });
 
   const [inputValue, setInputValue] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -468,14 +459,6 @@ export const ProjectChatArea: React.FC = () => {
         ) : (
           <div className="space-y-4">
             {messages.map((message: any) => {
-              console.log('🎨 Rendering message:', {
-                id: message.id,
-                role: message.role,
-                content: message.content,
-                contentLength: message.content?.length || 0,
-                roleContent: message.role?.content,
-                fullMessage: message
-              });
               return (
                 <div key={message.id} className={`flex ${message.role?.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                   <div className={`max-w-2xl ${message.role?.role === 'user' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-900 border border-gray-200'} rounded-lg px-4 py-3 shadow-sm`}>

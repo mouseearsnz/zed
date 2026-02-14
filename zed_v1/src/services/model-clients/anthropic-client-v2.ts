@@ -1,4 +1,5 @@
 import { BaseModelClient } from './internal';
+import { logger } from '../../utils/logger';
 
 /**
  * Anthropic Model Client Implementation
@@ -34,12 +35,32 @@ export class AnthropicClient extends BaseModelClient {
       const lastMessage = messages[messages.length - 1];
       const prompt = lastMessage?.content || '';
       
+      // Log the mock request for debugging
+      logger.debug('api:anthropic', 'Mock request to Anthropic', {
+        model: this.getDefaultModel(),
+        messagesCount: messages.length,
+        totalCharacters: messages.reduce((sum: number, msg: any) => sum + (msg.content?.length || 0), 0),
+      });
+      
       // Simulate API delay
       await new Promise(resolve => setTimeout(resolve, 1500 + Math.random() * 1500));
       
-      return this.createMockResponse(prompt);
+      const mockResponse = this.createMockResponse(prompt);
+      
+      // Log the mock response for debugging
+      logger.info('api:anthropic', 'Mock API response', {
+        status: 200,
+        generatedTextLength: mockResponse.length,
+        inputTokens: Math.floor(prompt.length / 4),
+        outputTokens: Math.floor(mockResponse.length / 4),
+      });
+      
+      return mockResponse;
     } catch (error) {
-      return Promise.resolve(this.handleError(error, 'Message sending'));
+      logger.error('api:anthropic', 'API Error', {
+        error: error instanceof Error ? error.message : 'Unknown error'
+      });
+      return Promise.resolve(this.handleError(error instanceof Error ? error.message : 'Unknown error', 'Message sending'));
     }
   }
 
@@ -49,8 +70,10 @@ export class AnthropicClient extends BaseModelClient {
     }
 
     try {
-      console.log('Fetching Anthropic models...');
+      logger.debug('api:anthropic', 'Mock models validation (no public endpoint)');
       
+      // Anthropic doesn't have a public models endpoint, so we'll validate the API key
+      // with a minimal request and return known models if successful
       const response = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
         headers: {
@@ -65,8 +88,6 @@ export class AnthropicClient extends BaseModelClient {
         }),
       });
 
-      // Anthropic doesn't have a models endpoint, so we'll return known models
-      // In a real implementation, you might maintain a list of known models
       const knownModels = [
         'claude-3-5-sonnet-20241022',
         'claude-3-5-haiku-20241022',
@@ -75,10 +96,19 @@ export class AnthropicClient extends BaseModelClient {
         'claude-3-haiku-20240307'
       ];
 
-      console.log(`Returning ${knownModels.length} Anthropic models`);
+      // Log the validation response
+      logger.info('api:anthropic', 'API Key validation response', {
+        status: response.status,
+        isValid: response.ok,
+        returnedModels: knownModels.length,
+      });
+
+      logger.info('api:anthropic', `Returning ${knownModels.length} known models`);
       return knownModels;
     } catch (error) {
-      console.error('Error validating Anthropic API key:', error);
+      logger.error('api:anthropic', 'Error validating API key', {
+        error: error instanceof Error ? error.message : 'Unknown error'
+      });
       return Promise.resolve([]);
     }
   }
