@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { ModelProvider } from '../types';
 import { ApiKeysManager, ApiKeysState } from '../services/api-keys-v2';
 import { useModelSelection } from '../hooks/useModelSelection';
+import { useProjectStorageContext } from '../contexts/ProjectStorageContext';
 
 interface ApiKeysModalProps {
   isOpen: boolean;
@@ -9,6 +10,7 @@ interface ApiKeysModalProps {
 }
 
 export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose }) => {
+  const { currentProject, updateProjectSettings } = useProjectStorageContext();
   const [apiKeys, setApiKeys] = useState<ApiKeysState>(ApiKeysManager.getApiKeys());
   const [showKeys, setShowKeys] = useState<Record<ModelProvider, boolean>>({
     openai: false,
@@ -125,8 +127,22 @@ export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose }) =
     }
   };
 
-  const handleModelSelect = (model: any) => {
+  const handleModelSelect = async (model: any) => {
     selectModel(model);
+    
+    // Update project settings if we have a current project
+    if (currentProject) {
+      try {
+        await updateProjectSettings(currentProject.id, {
+          chat_provider: model.provider,
+          chat_model: model.id
+        });
+        console.log(`✅ [API_KEYS] Updated project ${currentProject.id} to use ${model.provider}/${model.id}`);
+      } catch (error) {
+        console.error(`❌ [API_KEYS] Failed to update project settings:`, error);
+      }
+    }
+    
     // Close modal after selection for better UX
     setTimeout(() => onClose(), 500);
   };
