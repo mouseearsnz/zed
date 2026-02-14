@@ -4,6 +4,12 @@ import { ProjectChatArea } from './components/ProjectChatArea';
 import { ChatProvider } from './contexts/ChatContext';
 import { ProjectStorageProvider } from './contexts/ProjectStorageContext';
 
+// Load development tools
+if (process.env.NODE_ENV === 'development' || window.location.hostname === 'localhost') {
+  import('./dev/model-smoke-test');
+  import('./dev/test-smoke');
+}
+
 function App() {
   return (
     <ChatProvider>

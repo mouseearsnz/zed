@@ -266,6 +266,15 @@ export class OpenAIClient extends BaseModelClient {
         retryAttempted,
       });
       
+      // Return response with optional raw data for debugging
+      if (options?.debugReturnRaw) {
+        return {
+          text: generatedText || this.handleError('No response from API', 'Message sending'),
+          raw: data,
+          endpoint: isResponsesEndpoint ? '/v1/responses' : '/v1/chat/completions'
+        } as any;
+      }
+      
       return generatedText || this.handleError('No response from API', 'Message sending');
     } catch (error) {
       logger.error('api:openai', 'Network Error', {

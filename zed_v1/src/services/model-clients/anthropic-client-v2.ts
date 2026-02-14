@@ -47,6 +47,21 @@ export class AnthropicClient extends BaseModelClient {
       
       const mockResponse = this.createMockResponse(prompt);
       
+      // Create mock raw response object
+      const mockRawResponse = {
+        id: `msg_${Date.now()}`,
+        type: 'message',
+        role: 'assistant',
+        content: [{ type: 'text', text: mockResponse }],
+        model: options?.model || this.getDefaultModel(),
+        stop_reason: 'end_turn',
+        stop_sequence: null,
+        usage: {
+          input_tokens: Math.floor(prompt.length / 4),
+          output_tokens: Math.floor(mockResponse.length / 4)
+        }
+      };
+      
       // Log the mock response for debugging
       logger.info('api:anthropic', 'Mock API response', {
         status: 200,
@@ -54,6 +69,15 @@ export class AnthropicClient extends BaseModelClient {
         inputTokens: Math.floor(prompt.length / 4),
         outputTokens: Math.floor(mockResponse.length / 4),
       });
+      
+      // Return response with optional raw data for debugging
+      if (options?.debugReturnRaw) {
+        return {
+          text: mockResponse,
+          raw: mockRawResponse,
+          endpoint: '/v1/messages'
+        } as any;
+      }
       
       return mockResponse;
     } catch (error) {

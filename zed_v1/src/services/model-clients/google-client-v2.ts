@@ -45,7 +45,7 @@ getApiVersionForModel(model: string): 'v1' | 'v1beta' {
   return `https://generativelanguage.googleapis.com/${version}/models/${model}:generateContent`;
 }
 
-  async sendMessage(messages: any[], apiKey: string): Promise<string> {
+  async sendMessage(messages: any[], apiKey: string, options?: any): Promise<string> {
     // Validate API key
     if (!this.validateApiKey(apiKey)) {
       return Promise.resolve(this.handleError('Invalid API key format', 'Authentication'));
@@ -53,7 +53,7 @@ getApiVersionForModel(model: string): 'v1' | 'v1beta' {
     
     try {
       // Determine model to use
-      const model = this.getDefaultModel();
+      const model = options?.model || this.getDefaultModel();
       const apiVersion = this.getApiVersionForModel(model);
       const endpoint = this.buildGenerateContentUrl(model);
       
@@ -119,6 +119,15 @@ getApiVersionForModel(model: string): 'v1' | 'v1beta' {
         usageMetadata: data.usageMetadata,
         generatedTextLength: generatedText.length,
       });
+      
+      // Return response with optional raw data for debugging
+      if (options?.debugReturnRaw) {
+        return {
+          text: generatedText || this.handleError('No response from API', 'Message sending'),
+          raw: data,
+          endpoint: '/v1/models/generateContent'
+        } as any;
+      }
       
       return generatedText || this.handleError('No response from API', 'Message sending');
     } catch (error) {
