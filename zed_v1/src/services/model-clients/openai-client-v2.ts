@@ -15,6 +15,10 @@ export class OpenAIClient extends BaseModelClient {
     super('openai', apiKey);
   }
 
+  // Cache for unsupported parameters and temperature compatibility
+  private static unsupportedParamsCache = new Map<string, Set<string>>();
+  private static temperatureModeCache = new Map<string, "free" | "default_only" | "unsupported">();
+
   validateApiKey(apiKey: string): boolean {
     // OpenAI API keys typically start with 'sk-'
     return apiKey.startsWith('sk-') && apiKey.length > 20;
@@ -26,6 +30,26 @@ export class OpenAIClient extends BaseModelClient {
 
   getDefaultModel(): string {
     return 'gpt-4o-mini';
+  }
+
+  // Get model-aware defaults for Responses API
+  private getResponsesDefaults(model: string): { max_output_tokens: number; reasoning?: { effort: 'low' | 'medium' | 'high' } } {
+    if (model.startsWith('gpt-5-pro')) {
+      return { 
+        max_output_tokens: 512, // Smaller default for pro models (faster, cheaper)
+        reasoning: { effort: 'low' } // Use low reasoning effort for speed
+      };
+    } else if (model.startsWith('gpt-5')) {
+      return { 
+        max_output_tokens: 768, // Standard default for regular GPT-5
+        reasoning: { effort: 'medium' } // Medium reasoning for quality/speed balance
+      };
+    } else {
+      // Fallback for other models
+      return { 
+        max_output_tokens: 2048 // Large default for compatibility
+      };
+    }
   }
 
   async sendMessage(messages: any[], apiKey: string, options?: any): Promise<string> {
@@ -48,7 +72,13 @@ export class OpenAIClient extends BaseModelClient {
       // Check if this is a responses-only model
       const isResponsesOnlyModel = model.includes('gpt-5-pro-2025-10-06') || 
                                    model.includes('gpt-5-pro-2025-03-19') ||
-                                   model.includes('gpt-5-pro');
+                                   model.includes('gpt-5-pro') ||
+                                   model.startsWith('gpt-5'); // ALL GPT-5 models use responses endpoint
+      
+      // Check cache for unsupported parameters and temperature compatibility
+      const cachedUnsupportedParams = OpenAIClient.unsupportedParamsCache.get(model);
+      const temperatureMode = OpenAIClient.temperatureModeCache.get(model) || 'free';
+      const hasTemperatureUnsupported = cachedUnsupportedParams?.has('temperature');
       
       // Determine endpoint and request format
       const isResponsesEndpoint = isResponsesOnlyModel;
@@ -56,17 +86,21 @@ export class OpenAIClient extends BaseModelClient {
         ? 'https://api.openai.com/v1/responses'
         : 'https://api.openai.com/v1/chat/completions';
       
+      // Get model-aware defaults for Responses API
+      const defaults = this.getResponsesDefaults(model);
+      
       // Build request body based on endpoint type
       let requestBody: any;
-      let retryWithoutTemperature = false;
-      
       if (isResponsesEndpoint) {
-        // Responses API format
+        // Responses API format - use model-aware defaults, handle temperature based on cache
+        const shouldIncludeTemperature = temperatureMode === 'free' && !hasTemperatureUnsupported;
+        
         requestBody = {
           model,
           input: messages, // Responses API uses 'input' instead of 'messages'
-          temperature: 0.7,
-          max_output_tokens: 2048, // Responses API uses 'max_output_tokens'
+          max_output_tokens: options?.max_output_tokens || defaults.max_output_tokens,
+          ...(defaults.reasoning && { reasoning: defaults.reasoning }),
+          ...(shouldIncludeTemperature && { temperature: 0.7 }),
         };
       } else {
         // Chat completions API format
@@ -74,7 +108,7 @@ export class OpenAIClient extends BaseModelClient {
           model,
           messages,
           temperature: 0.7,
-          ...(usesMaxCompletionTokens ? { max_completion_tokens: 2048 } : { max_tokens: 2048 }),
+          ...(usesMaxCompletionTokens ? { max_completion_tokens: options?.max_tokens || 2048 } : { max_tokens: options?.max_tokens || 2048 }),
         };
       }
       
@@ -91,7 +125,9 @@ export class OpenAIClient extends BaseModelClient {
         tokenParam: usesMaxCompletionTokens ? 'max_completion_tokens' : 'max_tokens',
         modelDetection: `${model} -> ${isResponsesEndpoint ? 'responses' : 'chat'} endpoint`,
         endpointType: isResponsesEndpoint ? 'Responses API' : 'Chat Completions API',
-        retryAttempted: retryWithoutTemperature,
+        temperatureMode,
+        hasTemperatureUnsupported,
+        retryAttempted: false,
       });
       
       logger.debug('api:openai', 'Sending request to OpenAI', {
@@ -111,20 +147,34 @@ export class OpenAIClient extends BaseModelClient {
         body: JSON.stringify(requestBody),
       });
 
+      let retryAttempted = false;
+
       // Retry once if temperature is not supported (Responses API only)
       if (isResponsesEndpoint && !response.ok && response.status === 400) {
         const errorText = await response.text();
         try {
           const errorData = JSON.parse(errorText);
-          if (errorData?.error?.message?.includes('Unsupported parameter: \'temperature\'') && !retryWithoutTemperature) {
+          if (errorData?.error?.message?.includes('Unsupported parameter: \'temperature\'') && !hasTemperatureUnsupported) {
             console.log('🔄 OpenAI: retrying without temperature (model does not support it)');
-            retryWithoutTemperature = true;
+            
+            // Cache this unsupported parameter for future requests
+            if (!OpenAIClient.unsupportedParamsCache.has(model)) {
+              OpenAIClient.unsupportedParamsCache.set(model, new Set(['temperature']));
+            }
+            
+            // Cache temperature mode for this model
+            if (errorData?.error?.message?.includes('Only default (1) value is supported')) {
+              OpenAIClient.temperatureModeCache.set(model, 'default_only');
+            } else {
+              OpenAIClient.temperatureModeCache.set(model, 'unsupported');
+            }
             
             // Retry without temperature
             const retryRequestBody = {
               model,
               input: messages,
-              max_output_tokens: 2048,
+              max_output_tokens: options?.max_output_tokens || defaults.max_output_tokens,
+              ...(defaults.reasoning && { reasoning: defaults.reasoning }),
             };
             
             response = await fetch(endpoint, {
@@ -185,6 +235,7 @@ export class OpenAIClient extends BaseModelClient {
       }
       
       // Log FULL raw OpenAI API response object exactly as received
+      const startTime = performance.now();
       console.log('----------------------------------------');
       console.log('🧠 OpenAI RAW API Response');
       console.log('----------------------------------------');
@@ -192,6 +243,12 @@ export class OpenAIClient extends BaseModelClient {
       console.log('----------------------------------------');
       console.log(JSON.stringify(data, null, 2));
       console.log('----------------------------------------');
+      
+      // DEV-only timing log
+      if (typeof import.meta !== 'undefined' && import.meta.env?.DEV) {
+        const latency = Math.round(performance.now() - startTime);
+        console.log(`OpenAI responses latency: ${latency}ms (model=${model}, effort=${defaults.reasoning?.effort || 'default'}, max_output_tokens=${defaults.max_output_tokens}, temperatureMode=${temperatureMode})`);
+      }
       
       // Also log with structured logger for filtering
       logger.info('api:openai', 'Received API response', {
@@ -203,6 +260,10 @@ export class OpenAIClient extends BaseModelClient {
         generatedTextLength: generatedText.length,
         requestId: response.headers.get('x-request-id'),
         processingTime: response.headers.get('openai-processing-ms'),
+        endpointType: isResponsesEndpoint ? 'Responses API' : 'Chat Completions API',
+        temperatureMode,
+        hasTemperatureUnsupported,
+        retryAttempted,
       });
       
       return generatedText || this.handleError('No response from API', 'Message sending');
