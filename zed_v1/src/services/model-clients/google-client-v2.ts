@@ -147,7 +147,25 @@ getApiVersionForModel(model: string): 'v1' | 'v1beta' {
         'gemini-1.5-flash-8b',
         'gemini-pro',
         'gemini-pro-vision'
-      ];
+      ].sort((a, b) => {
+        // Sort by version and capability: 2.5 > 1.5 > 1.0, Pro > Flash > Vision
+        const getPriority = (model: string): number => {
+          if (model.includes('2.5')) return 100;
+          if (model.includes('2.0')) return 90;
+          if (model.includes('1.5')) return 80;
+          if (model.includes('1.0')) return 70;
+          if (model.includes('pro') && !model.includes('vision')) return 60;
+          if (model.includes('flash')) return 50;
+          if (model.includes('vision')) return 40;
+          return 0;
+        };
+        
+        const priorityDiff = getPriority(b) - getPriority(a);
+        if (priorityDiff !== 0) return priorityDiff;
+        
+        // Within same priority, sort by version (newer first)
+        return b.localeCompare(a);
+      });
 
       logger.info('api:google', `Returning ${knownModels.length} known models`);
       return knownModels;

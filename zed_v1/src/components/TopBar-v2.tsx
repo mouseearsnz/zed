@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { ModelProvider } from '../types';
 import { ApiKeysManager } from '../services/api-keys-v2';
 import { ApiKeysModal } from './ApiKeysModal';
@@ -6,9 +6,11 @@ import { PrivacySettingsModal } from './privacy/PrivacySettingsModal';
 import { PrivacyStorageManager } from '../privacy/storage';
 import { useChatContext } from '../contexts/ChatContext';
 import { useModelSelection } from '../hooks/useModelSelection';
+import { useProjectStorageContext } from '../contexts/ProjectStorageContext';
 
 export const TopBarV2: React.FC = () => {
-  const { currentChat, updateModelProvider } = useChatContext();
+  const { currentChat } = useChatContext();
+  const { currentProject } = useProjectStorageContext();
   const {
     selectedModel,
     selectModel,
@@ -40,12 +42,23 @@ export const TopBarV2: React.FC = () => {
       updateStatus();
     };
 
+    // Also listen for API key changes
+    const handleApiKeysChange = () => {
+      updateStatus();
+    };
+
     window.addEventListener('storage', handleStorageChange);
-    return () => window.removeEventListener('storage', handleStorageChange);
+    window.addEventListener('api-keys-changed', handleApiKeysChange);
+    
+    return () => {
+      window.removeEventListener('storage', handleStorageChange);
+      window.removeEventListener('api-keys-changed', handleApiKeysChange);
+    };
   }, [isApiKeysModalOpen, isPrivacyModalOpen, refreshModels]);
 
-  const allModels = getAllModels();
+  const allModels = useMemo(() => getAllModels(), [getAllModels]);
   const isAnyModelLoading = Object.values(isLoadingModels).some(loading => loading);
+  const configuredProviders = Object.entries(configurationStatus).filter(([_, configured]) => configured).length;
 
   // Debug logging to help diagnose dropdown issues
   console.log('🔍 [TOPBAR] Dropdown state:', {
@@ -53,8 +66,54 @@ export const TopBarV2: React.FC = () => {
     isAnyModelLoading,
     isLoadingModels,
     selectedModel: selectedModel?.id,
-    hasModels: allModels.length > 0
+    hasModels: allModels.length > 0,
+    configuredProviders,
+    availableModels: allModels.map(m => ({ id: m.id, provider: m.provider, name: m.name.substring(0, 30) }))
   });
+
+  // Sort models by provider and then by name for better organization
+  const sortedModels = useMemo(() => {
+    return allModels.sort((a, b) => {
+      // First sort by provider (openai > anthropic > google)
+      const providerOrder = { 'openai': 0, 'anthropic': 1, 'google': 2 };
+      const providerDiff = providerOrder[a.provider] - providerOrder[b.provider];
+      if (providerDiff !== 0) return providerDiff;
+      
+      // Then sort by name (but put defaults first)
+      if (a.isDefault && !b.isDefault) return -1;
+      if (!a.isDefault && b.isDefault) return 1;
+      
+      return a.name.localeCompare(b.name);
+    });
+  }, [allModels]);
+
+  // Get the effective model - prioritize project settings, then current chat, then selected model
+  const effectiveModel = useMemo(() => {
+    // If we have a current project with model settings, use those
+    if (currentProject?.chat_provider && currentProject?.chat_model) {
+      const projectModel = sortedModels.find(m => 
+        m.provider === currentProject.chat_provider && m.id === currentProject.chat_model
+      );
+      if (projectModel) {
+        return projectModel;
+      }
+    }
+    
+    // Otherwise fall back to current chat or selected model
+    return selectedModel;
+  }, [currentProject, selectedModel, sortedModels]);
+
+  // Sync model selection with project settings
+  useEffect(() => {
+    if (currentProject?.chat_provider && currentProject?.chat_model) {
+      const projectModel = sortedModels.find(m => 
+        m.provider === currentProject.chat_provider && m.id === currentProject.chat_model
+      );
+      if (projectModel && (!selectedModel || selectedModel.id !== projectModel.id)) {
+        selectModel(projectModel);
+      }
+    }
+  }, [currentProject, sortedModels, selectedModel, selectModel]);
 
   const getPrivacyStatus = () => {
     const storage = PrivacyStorageManager.getInstance();
@@ -63,20 +122,6 @@ export const TopBarV2: React.FC = () => {
       enabled: settings.enabledGlobally,
       text: settings.enabledGlobally ? 'On' : 'Off'
     };
-  };
-
-  const handleModelChange = (modelId: string) => {
-    console.log(`🔄 [TOPBAR] Model change requested: "${modelId}"`);
-    console.log(`📋 [TOPBAR] Available models count: ${allModels.length} total`);
-    
-    const model = allModels.find(m => m.id === modelId);
-    if (model) {
-      selectModel(model);
-      updateModelProvider(model.provider, model.id);
-      console.log(`✅ [TOPBAR] Model selected: ${model.provider} - "${model.name}"`);
-    } else {
-      console.log(`❌ [TOPBAR] Model not found: "${modelId}"`);
-    }
   };
 
   const getProviderDisplayName = (provider: ModelProvider): string => {
@@ -104,27 +149,28 @@ export const TopBarV2: React.FC = () => {
         </div>
         
         <div className="flex items-center space-x-4">
-          {/* Model Selector with Status */}
+          {/* Model Display */}
           <div className="flex items-center space-x-2">
             <label className="text-sm text-slate-500">Model:</label>
-            <select 
-              value={selectedModel?.id || currentChat?.modelName || ''}
-              onChange={(e) => handleModelChange(e.target.value)}
-              disabled={isAnyModelLoading}
-              className="px-3 py-1 text-sm bg-white border border-gray-300 rounded-md text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
-            >
-              <option value="">
-                {isAnyModelLoading ? 'Loading models...' : 'Select Model'}
-              </option>
-              {allModels.map((model) => (
-                <option key={model.id} value={model.id}>
-                  {getProviderDisplayName(model.provider)} - {model.name}
-                  {model.isDefault && ' (Default)'}
-                </option>
-              ))}
-            </select>
-            <span className={`text-sm ${getStatusColor(configurationStatus[currentChat?.modelProvider || 'openai'])}`}>
-              {getStatusIcon(configurationStatus[currentChat?.modelProvider || 'openai'])}
+            <div className="px-3 py-1 text-sm bg-white border border-gray-300 rounded-md text-slate-600 min-w-64">
+              {effectiveModel ? (
+                <span>
+                  {getProviderDisplayName(effectiveModel.provider)} - {effectiveModel.name}
+                  {effectiveModel.isDefault && ' (Default)'}
+                </span>
+              ) : (
+                <span className="text-gray-400">
+                  {isAnyModelLoading 
+                    ? 'Loading models...' 
+                    : configuredProviders === 0 
+                      ? 'Configure API keys first'
+                      : 'No model selected'
+                  }
+                </span>
+              )}
+            </div>
+            <span className={`text-sm ${getStatusColor(configurationStatus[effectiveModel?.provider || currentChat?.modelProvider || 'openai'])}`}>
+              {getStatusIcon(configurationStatus[effectiveModel?.provider || currentChat?.modelProvider || 'openai'])}
             </span>
           </div>
           

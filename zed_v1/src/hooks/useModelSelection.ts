@@ -141,7 +141,18 @@ export function useModelSelection(): ModelSelectionState & ModelSelectionActions
   const getModelsForProvider = useCallback((provider: ModelProvider): ModelInfo[] => {
     const models = availableModels[provider] || [];
     
-    // If no models are loaded, show default model as fallback
+    // If no models are loaded but provider is configured, show default model as fallback
+    if (models.length === 0 && ApiKeysManager.isConfigured(provider)) {
+      const defaultModel = ModelFactoryV2.getProviderDefaultModel(provider);
+      return [{
+        id: defaultModel,
+        name: `${defaultModel} (Default)`,
+        provider,
+        isDefault: true,
+      }];
+    }
+    
+    // If provider is not configured, show placeholder
     if (models.length === 0) {
       const defaultModel = ModelFactoryV2.getProviderDefaultModel(provider);
       return [{
@@ -207,6 +218,7 @@ export function useModelSelection(): ModelSelectionState & ModelSelectionActions
 
     logger.info('model:init', 'Configured providers to initialize', { providers: configuredProviders });
 
+    // Initialize all configured providers in parallel
     const initializePromises = configuredProviders.map(provider => {
       const apiKey = apiKeys[provider].key;
       logger.debug('model:init', `Initializing ${provider} with key ending in: ***${apiKey?.slice(-4) || 'none'}`);
@@ -216,15 +228,28 @@ export function useModelSelection(): ModelSelectionState & ModelSelectionActions
       return Promise.resolve();
     });
 
-    Promise.all(initializePromises).then(() => {
+    Promise.allSettled(initializePromises).then((results) => {
       setIsInitialized(true);
-      logger.info('model:init', 'Initialization complete');
+      const successful = results.filter(r => r.status === 'fulfilled').length;
+      const failed = results.filter(r => r.status === 'rejected').length;
+      logger.info('model:init', `Initialization complete: ${successful} successful, ${failed} failed`);
     }).catch(error => {
       logger.error('model:init', 'Initialization failed', { 
         error: error instanceof Error ? error.message : String(error) 
       });
     });
   }, [isInitialized, fetchModelsForProvider]);
+
+  // Listen for API key changes and refresh models
+  useEffect(() => {
+    const handleApiKeysChange = () => {
+      logger.info('model:init', 'API keys changed, refreshing models');
+      refreshModels();
+    };
+
+    window.addEventListener('api-keys-changed', handleApiKeysChange);
+    return () => window.removeEventListener('api-keys-changed', handleApiKeysChange);
+  }, [refreshModels]);
   
   // Cleanup on unmount
   useEffect(() => {

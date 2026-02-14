@@ -326,18 +326,33 @@ export class OpenAIClient extends BaseModelClient {
       
       // Filter for chat models and sort them
       const chatModels = data.data
-        .filter((model: any) => model.id.includes('gpt'))
+        .filter((model: any) => {
+          const modelId = model.id;
+          // Include GPT models with more comprehensive filtering
+          return modelId.includes('gpt') && 
+                 !modelId.includes('realtime') && 
+                 !modelId.includes('audio') &&
+                 !modelId.includes('vision-preview') && // Exclude old vision previews
+                 !modelId.includes('fine-tune'); // Exclude fine-tuned models
+        })
         .map((model: any) => model.id)
         .sort((a: string, b: string) => {
-          // Sort by model capability (newer models first)
-          const modelOrder = ['gpt-4', 'gpt-3.5'];
-          for (const prefix of modelOrder) {
-            const aStarts = a.startsWith(prefix);
-            const bStarts = b.startsWith(prefix);
-            if (aStarts && !bStarts) return -1;
-            if (!aStarts && bStarts) return 1;
-          }
-          return a.localeCompare(b);
+          // Enhanced sorting by model capability and version
+          const getPriority = (model: string): number => {
+            // Priority order: newest GPT-5 > GPT-4o > GPT-4 > GPT-3.5
+            if (model.startsWith('gpt-5')) return 100;
+            if (model.includes('gpt-4o')) return 80;
+            if (model.includes('gpt-4') && !model.includes('gpt-4o')) return 60;
+            if (model.includes('gpt-3.5')) return 40;
+            if (model.includes('gpt-3')) return 20;
+            return 0;
+          };
+          
+          const priorityDiff = getPriority(b) - getPriority(a);
+          if (priorityDiff !== 0) return priorityDiff;
+          
+          // Within same priority, sort by version (newer first)
+          return b.localeCompare(a);
         });
       
       // Log the models response for debugging

@@ -90,11 +90,26 @@ export class AnthropicClient extends BaseModelClient {
 
       const knownModels = [
         'claude-3-5-sonnet-20241022',
-        'claude-3-5-haiku-20241022',
+        'claude-3-5-haiku-20241022', 
+        'claude-3-5-sonnet-20240620',
         'claude-3-opus-20240229',
         'claude-3-sonnet-20240229',
         'claude-3-haiku-20240307'
-      ];
+      ].sort((a, b) => {
+        // Sort by capability: Sonnet > Haiku > Opus, then by date
+        const getPriority = (model: string): number => {
+          if (model.includes('sonnet')) return 100;
+          if (model.includes('haiku')) return 80;
+          if (model.includes('opus')) return 60;
+          return 0;
+        };
+        
+        const priorityDiff = getPriority(b) - getPriority(a);
+        if (priorityDiff !== 0) return priorityDiff;
+        
+        // Within same family, sort by date (newer first)
+        return b.localeCompare(a);
+      });
 
       // Log the validation response
       logger.info('api:anthropic', 'API Key validation response', {
