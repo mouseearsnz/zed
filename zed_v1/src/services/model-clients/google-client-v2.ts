@@ -147,15 +147,10 @@ getApiVersionForModel(model: string): 'v1' | 'v1beta' {
       logger.debug('api:google', 'Returning known models list');
       
       // Google doesn't have a public models endpoint, so we'll return known models
-      // In a real implementation, you might maintain a list of known models
+      // Only include models that are currently available and working
       const knownModels = [
         'gemini-2.5-flash',
-        'gemini-2.5-pro',
-        'gemini-1.5-pro',
-        'gemini-1.5-flash',
-        'gemini-1.5-flash-8b',
-        'gemini-pro',
-        'gemini-pro-vision'
+        'gemini-2.5-pro'
       ].sort((a, b) => {
         // Sort by version and capability: 2.5 > 1.5 > 1.0, Pro > Flash > Vision
         const getPriority = (model: string): number => {

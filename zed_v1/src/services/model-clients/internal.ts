@@ -72,9 +72,9 @@ export abstract class BaseModelClient implements ModelClient {
   /**
    * Common error handling
    */
-  protected handleError(error: any, context: string): string {
+  protected handleError(error: any, context: string): never {
     console.error(`${this.provider} API Error (${context}):`, error);
-    return `[${this.provider} Error] ${context}: ${error.message || error}`;
+    throw new Error(`${this.provider} API Error (${context}): ${error.message || error}`);
   }
 
   /**

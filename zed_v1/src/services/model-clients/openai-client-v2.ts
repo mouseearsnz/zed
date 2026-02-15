@@ -98,7 +98,7 @@ export class OpenAIClient extends BaseModelClient {
         requestBody = {
           model,
           input: messages, // Responses API uses 'input' instead of 'messages'
-          max_output_tokens: options?.max_output_tokens || defaults.max_output_tokens,
+          max_output_tokens: options?.max_output_tokens || defaults.max_output_tokens || 4096,
           ...(defaults.reasoning && { reasoning: defaults.reasoning }),
           ...(shouldIncludeTemperature && { temperature: 0.7 }),
         };
@@ -151,7 +151,7 @@ export class OpenAIClient extends BaseModelClient {
 
       // Retry once if temperature is not supported (Responses API only)
       if (isResponsesEndpoint && !response.ok && response.status === 400) {
-        const errorText = await response.text();
+        const errorText = await response.clone().text();
         try {
           const errorData = JSON.parse(errorText);
           if (errorData?.error?.message?.includes('Unsupported parameter: \'temperature\'') && !hasTemperatureUnsupported) {
@@ -173,7 +173,7 @@ export class OpenAIClient extends BaseModelClient {
             const retryRequestBody = {
               model,
               input: messages,
-              max_output_tokens: options?.max_output_tokens || defaults.max_output_tokens,
+              max_output_tokens: options?.max_output_tokens || defaults.max_output_tokens || 4096,
               ...(defaults.reasoning && { reasoning: defaults.reasoning }),
             };
             
@@ -192,7 +192,7 @@ export class OpenAIClient extends BaseModelClient {
       }
 
       if (!response.ok) {
-        const errorText = await response.text();
+        const errorText = await response.clone().text();
         const truncatedError = errorText.length > 500 ? errorText.substring(0, 500) + '...' : errorText;
         
         // Log raw error response for debugging
@@ -342,7 +342,13 @@ export class OpenAIClient extends BaseModelClient {
                  !modelId.includes('realtime') && 
                  !modelId.includes('audio') &&
                  !modelId.includes('vision-preview') && // Exclude old vision previews
-                 !modelId.includes('fine-tune'); // Exclude fine-tuned models
+                 !modelId.includes('fine-tune') && // Exclude fine-tuned models
+                 !modelId.includes('transcribe') && // Exclude transcription models
+                 !modelId.includes('tts') && // Exclude text-to-speech models
+                 !modelId.includes('search-preview') && // Exclude search preview models
+                 !modelId.includes('image') && // Exclude image generation models
+                 !modelId.includes('instruct') && // Exclude instruct models (deprecated)
+                 !modelId.startsWith('gpt-5'); // Exclude all GPT-5 models (beta/experimental, API timeout issues)
         })
         .map((model: any) => model.id)
         .sort((a: string, b: string) => {
