@@ -14,24 +14,38 @@ import { ModelInfo } from '../hooks/useModelSelection';
 import { ModelFactoryV2 } from '../services/model-factory-v2';
 import { ApiKeysManager } from '../services/api-keys-v2';
 import { ModelClient } from '../services/model-clients/internal';
+import { getOpenAiModelRule } from '../services/model-clients/openai-client-v2';
+
+// ── Granular status codes ───────────────────────────────────────────────────
+
+type SmokeTestStatus =
+  | 'PASS'
+  | 'FAIL_AUTH_OR_TRANSPORT'
+  | 'FAIL_UNSUPPORTED_MODEL'
+  | 'FAIL_PAYLOAD_INCOMPATIBLE'
+  | 'FAIL_EMPTY_OR_INVALID_RESPONSE'
+  | 'FAIL_OTHER';
 
 interface SmokeTestResult {
   provider: ModelProvider;
   modelId: string;
   endpoint?: string;
-  status: 'PASS' | 'FAIL';
+  status: SmokeTestStatus;
   latency: number;
   rawResponse?: any;
   error?: string;
   httpStatus?: number;
+  retryAttempted?: boolean;
+  advancedOnly?: boolean;
 }
 
 interface SmokeTestSummary {
   totalModels: number;
   passed: number;
   failed: number;
+  statusBreakdown: Record<SmokeTestStatus, number>;
   resultsByProvider: Record<ModelProvider, SmokeTestResult[]>;
-  failedModels: Array<{ provider: ModelProvider; modelId: string; error: string }>;
+  failedModels: Array<{ provider: ModelProvider; modelId: string; status: SmokeTestStatus; error: string }>;
 }
 
 class ModelSmokeTest {
@@ -95,21 +109,21 @@ class ModelSmokeTest {
   }
 
   /**
-   * Evaluate test result to determine PASS/FAIL with specific reasons
+   * Evaluate test result to determine granular status
    */
   private evaluateResult(
     extractedText: string, 
     raw: any
-  ): { ok: boolean; reason?: string; httpStatus?: number } {
+  ): { status: SmokeTestStatus; reason?: string; httpStatus?: number } {
     // Check for provider error wrapper strings
     if (/^\s*\[(openai|anthropic|google)\s+error\]/i.test(extractedText)) {
-      return { ok: false, reason: 'Provider error wrapper returned as text' };
+      return { status: 'FAIL_OTHER', reason: 'Provider error wrapper returned as text' };
     }
     
     // Check for raw error object
     if (raw?.error) {
       return { 
-        ok: false, 
+        status: 'FAIL_OTHER', 
         reason: raw.error.message || raw.error.type || 'Raw error object present' 
       };
     }
@@ -117,28 +131,60 @@ class ModelSmokeTest {
     // Handle OpenAI Responses API specific validation
     if (raw?.object === 'response') {
       if (raw.status !== 'completed') {
-        // Allow PASS only if there's actual output text
         if (!extractedText || extractedText.trim().length === 0) {
-          return { ok: false, reason: `Responses API status=${raw.status} and no output text` };
+          return { status: 'FAIL_EMPTY_OR_INVALID_RESPONSE', reason: `Responses API status=${raw.status} and no output text` };
         }
-        // If there's text but status isn't completed, still allow PASS (partial response)
       }
     }
     
     // Handle Chat Completions specific validation
     if (raw?.object === 'chat.completion') {
       if (!raw.choices?.[0]?.message?.content) {
-        return { ok: false, reason: 'Chat completion had no message content' };
+        return { status: 'FAIL_EMPTY_OR_INVALID_RESPONSE', reason: 'Chat completion had no message content' };
       }
     }
     
     // Check for empty or too short output
     if (!extractedText || extractedText.trim().length < this.MIN_STORY_LENGTH) {
-      return { ok: false, reason: 'Output too short / empty' };
+      return { status: 'FAIL_EMPTY_OR_INVALID_RESPONSE', reason: 'Output too short / empty' };
     }
     
-    // If we get here, it's a PASS
-    return { ok: true };
+    return { status: 'PASS' };
+  }
+
+  /**
+   * Classify a caught error into a granular failure status
+   */
+  private classifyError(errorMessage: string, httpStatus?: number): SmokeTestStatus {
+    // Auth / transport
+    if (httpStatus === 401 || httpStatus === 403 || errorMessage.includes('Invalid API key')) {
+      return 'FAIL_AUTH_OR_TRANSPORT';
+    }
+    if (errorMessage.includes('Network error') || errorMessage.includes('Failed to fetch') || errorMessage.includes('timeout')) {
+      return 'FAIL_AUTH_OR_TRANSPORT';
+    }
+    // Model doesn't exist
+    if (httpStatus === 404 || errorMessage.includes('not available') || errorMessage.includes('does not exist') || errorMessage.includes('model_not_found')) {
+      return 'FAIL_UNSUPPORTED_MODEL';
+    }
+    // Payload issues that survived after retry
+    if (httpStatus === 400 && (
+      errorMessage.includes('Unsupported parameter') ||
+      errorMessage.includes('Unsupported value') ||
+      errorMessage.includes('does not support') ||
+      errorMessage.includes('Only the default')
+    )) {
+      return 'FAIL_PAYLOAD_INCOMPATIBLE';
+    }
+    // Timeout
+    if (errorMessage.includes('Model test timeout')) {
+      return 'FAIL_AUTH_OR_TRANSPORT';
+    }
+    // Incomplete response
+    if (errorMessage.includes('incomplete') || errorMessage.includes('max_output_tokens')) {
+      return 'FAIL_EMPTY_OR_INVALID_RESPONSE';
+    }
+    return 'FAIL_OTHER';
   }
 
   /**
@@ -253,62 +299,64 @@ class ModelSmokeTest {
    */
   private async testModel(model: ModelInfo): Promise<SmokeTestResult> {
     const startTime = Date.now();
+    const isAdvancedOnly = model.provider === 'openai'
+      ? getOpenAiModelRule(model.id).advancedOnly === true
+      : false;
     
     try {
       const apiKey = (ApiKeysManager.getApiKeys() as any)[model.provider].key;
       const client = ModelFactoryV2.createClient(model.provider, apiKey);
       
-      // Prepare messages array
       const messages = [
         { role: 'user' as const, content: this.TEST_PROMPT }
       ];
 
-      // Add debug flag to get raw response (if supported)
       const options = {
         model: model.id,
-        debugReturnRaw: true, // This flag should be checked by client implementations
+        debugReturnRaw: true,
         temperature: 0.7
       };
 
-      // Create timeout promise
       const timeoutPromise = new Promise<never>((_, reject) => {
         setTimeout(() => reject(new Error('Model test timeout')), this.MODEL_TIMEOUT);
       });
 
-      // Send message with timeout
       const response = await Promise.race([
         this.sendMessageWithRawResponse(client, messages, apiKey, options),
         timeoutPromise
       ]);
 
       const latency = Date.now() - startTime;
-
-      // Normalize and evaluate the response
       const { text, raw, endpoint } = this.normalizeResponse(response);
       const evaluation = this.evaluateResult(text, raw);
+      const retryAttempted = typeof response === 'object' && response?.retryAttempted === true;
 
       return {
         provider: model.provider,
         modelId: model.id,
-        status: evaluation.ok ? 'PASS' : 'FAIL',
+        status: evaluation.status,
         latency,
         rawResponse: raw || { text },
         endpoint,
         error: evaluation.reason,
-        httpStatus: evaluation.httpStatus
+        httpStatus: evaluation.httpStatus,
+        retryAttempted,
+        advancedOnly: isAdvancedOnly || undefined,
       };
 
     } catch (error) {
       const latency = Date.now() - startTime;
       const errorMessage = error instanceof Error ? error.message : String(error);
+      const httpStatus = this.extractHttpStatus(error);
       
       return {
         provider: model.provider,
         modelId: model.id,
-        status: 'FAIL',
+        status: this.classifyError(errorMessage, httpStatus),
         latency,
         error: errorMessage,
-        httpStatus: this.extractHttpStatus(error)
+        httpStatus,
+        advancedOnly: isAdvancedOnly || undefined,
       };
     }
   }
@@ -358,18 +406,22 @@ class ModelSmokeTest {
    * Log result for a single model
    */
   private logModelResult(result: SmokeTestResult): void {
+    const icon = result.status === 'PASS' ? '✅' : '❌';
     console.log('----------------------------------------');
-    console.log('🧪 MODEL SMOKE TEST');
+    console.log(`${icon} MODEL SMOKE TEST`);
     console.log(`Provider: ${result.provider}`);
-    console.log(`Model: ${result.modelId}`);
+    console.log(`Model: ${result.modelId}${result.advancedOnly ? ' [advancedOnly]' : ''}`);
     if (result.endpoint) {
       console.log(`Endpoint: ${result.endpoint}`);
     }
-    console.log(`Status: ${result.status}${result.httpStatus ? ` (${result.httpStatus})` : ''}`);
+    console.log(`Status: ${result.status}${result.httpStatus ? ` (HTTP ${result.httpStatus})` : ''}`);
     console.log(`Latency: ${result.latency}ms`);
+    if (result.retryAttempted) {
+      console.log('🔄 Retry was attempted (payload sanitization)');
+    }
     
     if (result.error) {
-      console.log(`❌ Error: ${result.error}`);
+      console.log(`Error: ${result.error}`);
     }
     
     console.log('----------------------------------------');
@@ -475,27 +527,39 @@ class ModelSmokeTest {
       google: []
     };
 
-    const failedModels: Array<{ provider: ModelProvider; modelId: string; error: string }> = [];
+    const failedModels: Array<{ provider: ModelProvider; modelId: string; status: SmokeTestStatus; error: string }> = [];
+
+    const statusBreakdown: Record<SmokeTestStatus, number> = {
+      'PASS': 0,
+      'FAIL_AUTH_OR_TRANSPORT': 0,
+      'FAIL_UNSUPPORTED_MODEL': 0,
+      'FAIL_PAYLOAD_INCOMPATIBLE': 0,
+      'FAIL_EMPTY_OR_INVALID_RESPONSE': 0,
+      'FAIL_OTHER': 0,
+    };
 
     for (const result of results) {
       resultsByProvider[result.provider].push(result);
+      statusBreakdown[result.status]++;
       
-      if (result.status === 'FAIL') {
+      if (result.status !== 'PASS') {
         failedModels.push({
           provider: result.provider,
           modelId: result.modelId,
+          status: result.status,
           error: result.error || 'Unknown error'
         });
       }
     }
 
-    const passed = results.filter(r => r.status === 'PASS').length;
-    const failed = results.filter(r => r.status === 'FAIL').length;
+    const passed = statusBreakdown['PASS'];
+    const failed = results.length - passed;
 
     return {
       totalModels: results.length,
       passed,
       failed,
+      statusBreakdown,
       resultsByProvider,
       failedModels
     };
@@ -510,8 +574,12 @@ class ModelSmokeTest {
       'Total Models': summary.totalModels,
       'Passed': summary.passed,
       'Failed': summary.failed,
-      'Success Rate': `${((summary.passed / summary.totalModels) * 100).toFixed(1)}%`
+      'Success Rate': `${summary.totalModels > 0 ? ((summary.passed / summary.totalModels) * 100).toFixed(1) : '0'}%`
     });
+
+    console.log('');
+    console.log('📊 STATUS BREAKDOWN:');
+    console.table(summary.statusBreakdown);
 
     console.log('');
     console.log('📈 RESULTS BY PROVIDER:');
@@ -520,7 +588,7 @@ class ModelSmokeTest {
       if (results.length === 0) continue;
       
       const passed = results.filter(r => r.status === 'PASS').length;
-      const failed = results.filter(r => r.status === 'FAIL').length;
+      const failed = results.length - passed;
       const avgLatency = results.reduce((sum, r) => sum + r.latency, 0) / results.length;
       
       console.log(`\n${provider.toUpperCase()}:`);
@@ -533,8 +601,8 @@ class ModelSmokeTest {
     if (summary.failedModels.length > 0) {
       console.log('');
       console.log('❌ FAILED MODELS:');
-      summary.failedModels.forEach(({ provider, modelId, error }) => {
-        console.log(`  ${provider}/${modelId}: ${error}`);
+      summary.failedModels.forEach(({ provider, modelId, status, error }) => {
+        console.log(`  ${provider}/${modelId} [${status}]: ${error}`);
       });
     }
 
@@ -554,6 +622,14 @@ class ModelSmokeTest {
       totalModels: 0,
       passed: 0,
       failed: 0,
+      statusBreakdown: {
+        'PASS': 0,
+        'FAIL_AUTH_OR_TRANSPORT': 0,
+        'FAIL_UNSUPPORTED_MODEL': 0,
+        'FAIL_PAYLOAD_INCOMPATIBLE': 0,
+        'FAIL_EMPTY_OR_INVALID_RESPONSE': 0,
+        'FAIL_OTHER': 0,
+      },
       resultsByProvider: { openai: [], anthropic: [], google: [] },
       failedModels: []
     };
@@ -573,4 +649,4 @@ if (process.env.NODE_ENV === 'development' || window.location.hostname === 'loca
   console.log('💾 To download results: await window.zedSmokeTest.runAllModels(true)');
 }
 
-export type { SmokeTestResult, SmokeTestSummary };
+export type { SmokeTestResult, SmokeTestSummary, SmokeTestStatus };

@@ -1,6 +1,5 @@
 import { defineConfig } from "vite";
 
-// @ts-expect-error process is a nodejs global
 const host = process.env.TAURI_DEV_HOST;
 
 // https://vite.dev/config/
@@ -25,6 +24,15 @@ export default defineConfig(async () => ({
     watch: {
       // 3. tell Vite to ignore watching `src-tauri`
       ignored: ["**/src-tauri/**"],
+    },
+    proxy: {
+      // Proxy Anthropic API calls to bypass CORS in browser dev mode
+      '/api/anthropic': {
+        target: 'https://api.anthropic.com',
+        changeOrigin: true,
+        rewrite: (path: string) => path.replace(/^\/api\/anthropic/, ''),
+        secure: true,
+      },
     },
   },
 }));

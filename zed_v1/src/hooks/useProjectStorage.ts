@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { getProjectService } from '../services/ProjectService';
 import { getMigrationService } from '../storage/migration';
+import { runTauriMigrationIfNeeded } from '../storage/tauri-migration';
+import { isTauri } from '../services/tauri-backend';
 import { logger } from '../utils/logger';
 import { 
   Project, 
@@ -93,10 +95,25 @@ export function useProjectStorage(): ProjectStorageState & ProjectStorageActions
     try {
       setState(prev => ({ ...prev, isLoading: true }));
 
-      // Run migrations
-      logger.debug('storage:project', 'Running migrations');
-      const migrationService = getMigrationService();
-      await migrationService.checkAndMigrate();
+      // If running inside Tauri, migrate localStorage → Rust backend first
+      if (isTauri()) {
+        logger.info('storage:project', 'Tauri detected — running backend migration');
+        const migrationResult = await runTauriMigrationIfNeeded();
+        if (migrationResult.migrated) {
+          logger.info('storage:project', 'Tauri migration complete', {
+            projects: migrationResult.projectsCount,
+            threads: migrationResult.threadsCount,
+            messages: migrationResult.messagesCount,
+            apiKeys: migrationResult.apiKeysMigrated,
+            errors: migrationResult.errors,
+          });
+        }
+      } else {
+        // Browser fallback: run the old localStorage migration
+        logger.debug('storage:project', 'Running browser migrations');
+        const migrationService = getMigrationService();
+        await migrationService.checkAndMigrate();
+      }
       logger.debug('storage:project', 'Migrations completed');
       
       // Load initial data

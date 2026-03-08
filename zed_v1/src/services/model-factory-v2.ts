@@ -15,33 +15,35 @@ export class ModelFactoryV2 {
    * Create a model client instance
    */
   static createClient(provider: ModelProvider, apiKey: string): ModelClient {
-    // Check if we already have a client instance for this API key
     const cacheKey = `${provider}_${apiKey.substring(0, 10)}`;
-    
+
+    // Never cache or return a cached client for dummy/empty keys
+    if (!apiKey || apiKey === 'dummy-key' || apiKey.trim().length === 0) {
+      return this.instantiateClient(provider, apiKey);
+    }
+
+    // Evict any stale dummy-key entry for this provider
+    const dummyKey = `${provider}_dummy-key`;
+    if (this.clients.has(dummyKey)) {
+      this.clients.delete(dummyKey);
+    }
+
     if (this.clients.has(cacheKey)) {
       return this.clients.get(cacheKey)!;
     }
 
-    let client: ModelClient;
-
-    switch (provider) {
-      case 'openai':
-        client = new OpenAIClient(apiKey);
-        break;
-      case 'anthropic':
-        client = new AnthropicClient(apiKey);
-        break;
-      case 'google':
-        client = new GoogleClient(apiKey);
-        break;
-      default:
-        throw new Error(`Unsupported provider: ${provider}`);
-    }
-
-    // Cache the client instance
+    const client = this.instantiateClient(provider, apiKey);
     this.clients.set(cacheKey, client);
-    
     return client;
+  }
+
+  private static instantiateClient(provider: ModelProvider, apiKey: string): ModelClient {
+    switch (provider) {
+      case 'openai':    return new OpenAIClient(apiKey);
+      case 'anthropic': return new AnthropicClient(apiKey);
+      case 'google':    return new GoogleClient(apiKey);
+      default:          throw new Error(`Unsupported provider: ${provider}`);
+    }
   }
 
   /**

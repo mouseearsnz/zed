@@ -8,6 +8,9 @@ import { ModelFactoryV2 } from '../services/model-factory-v2';
 import { RAGService } from '../services/RAGService';
 import { PrivacyPreviewModal } from './privacy/PrivacyPreviewModal';
 import { logger } from '../utils/logger';
+import { isTauri, exportThreadCsv, exportProjectCsv } from '../services/tauri-backend';
+import { save } from '@tauri-apps/plugin-dialog';
+import { writeTextFile } from '@tauri-apps/plugin-fs';
 
 const formatTime = (timestamp: number) => {
   return new Date(timestamp).toLocaleTimeString();
@@ -348,7 +351,7 @@ export const ProjectChatArea: React.FC = () => {
 
       // Add user message
       console.log('📤 Adding user message:', userMessage);
-      await addMessage(userMessage);
+      await addMessage(userMessage.role, userMessage.content, userMessage.include_in_context);
 
       // Get AI response
       const apiKey = getApiKey(provider);
@@ -391,7 +394,7 @@ export const ProjectChatArea: React.FC = () => {
         created_at: Date.now()
       };
       console.log('🤖 Adding AI message:', aiMessage);
-      await addMessage(aiMessage);
+      await addMessage(aiMessage.role, aiMessage.content, aiMessage.include_in_context);
       
       // Clear attachments and RAG context (input already cleared at beginning)
       setAttachments([]);
@@ -409,6 +412,92 @@ export const ProjectChatArea: React.FC = () => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       handleSubmit(e as any);
+    }
+  };
+
+  const handleExportThread = async () => {
+    console.log('🔽 Export thread clicked', { currentThread, isTauri: isTauri() });
+    
+    if (!currentThread) {
+      console.log('❌ No current thread');
+      return;
+    }
+    
+    if (!isTauri()) {
+      console.log('❌ Not in Tauri environment');
+      setErrorMessage('Export is only available in the desktop app.');
+      setTimeout(() => setErrorMessage(''), 5000);
+      return;
+    }
+    
+    try {
+      console.log('📤 Calling exportThreadCsv with ID:', currentThread.id);
+      const csv = await exportThreadCsv(currentThread.id);
+      console.log('✅ Got CSV data, length:', csv.length);
+      
+      // Use Tauri's save dialog
+      const defaultFilename = `${currentThread.name.replace(/[^a-z0-9]/gi, '_')}_chat.csv`;
+      const filePath = await save({
+        defaultPath: defaultFilename,
+        filters: [{
+          name: 'CSV',
+          extensions: ['csv']
+        }]
+      });
+      
+      if (filePath) {
+        await writeTextFile(filePath, csv);
+        console.log('✅ Export complete, saved to:', filePath);
+      } else {
+        console.log('❌ User cancelled save dialog');
+      }
+    } catch (error) {
+      console.error('❌ Failed to export thread:', error);
+      setErrorMessage(`Failed to export chat: ${error}`);
+      setTimeout(() => setErrorMessage(''), 5000);
+    }
+  };
+
+  const handleExportProject = async () => {
+    console.log('🔽 Export project clicked', { currentProject, isTauri: isTauri() });
+    
+    if (!currentProject) {
+      console.log('❌ No current project');
+      return;
+    }
+    
+    if (!isTauri()) {
+      console.log('❌ Not in Tauri environment');
+      setErrorMessage('Export is only available in the desktop app.');
+      setTimeout(() => setErrorMessage(''), 5000);
+      return;
+    }
+    
+    try {
+      console.log('📤 Calling exportProjectCsv with ID:', currentProject.id);
+      const csv = await exportProjectCsv(currentProject.id);
+      console.log('✅ Got CSV data, length:', csv.length);
+      
+      // Use Tauri's save dialog
+      const defaultFilename = `${currentProject.name.replace(/[^a-z0-9]/gi, '_')}_project.csv`;
+      const filePath = await save({
+        defaultPath: defaultFilename,
+        filters: [{
+          name: 'CSV',
+          extensions: ['csv']
+        }]
+      });
+      
+      if (filePath) {
+        await writeTextFile(filePath, csv);
+        console.log('✅ Export complete, saved to:', filePath);
+      } else {
+        console.log('❌ User cancelled save dialog');
+      }
+    } catch (error) {
+      console.error('❌ Failed to export project:', error);
+      setErrorMessage(`Failed to export project: ${error}`);
+      setTimeout(() => setErrorMessage(''), 5000);
     }
   };
 
@@ -436,6 +525,26 @@ export const ProjectChatArea: React.FC = () => {
             <p className="text-sm text-gray-500">{currentThread.name}</p>
           </div>
           <div className="flex items-center gap-2">
+            <button
+              onClick={handleExportThread}
+              className="px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 transition-colors"
+              title="Export this chat to CSV"
+            >
+              <svg className="w-4 h-4 inline-block mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              Export Chat
+            </button>
+            <button
+              onClick={handleExportProject}
+              className="px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 transition-colors"
+              title="Export entire project to CSV"
+            >
+              <svg className="w-4 h-4 inline-block mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              Export Project
+            </button>
             {hasRAGContext && (
               <div className="px-2 py-1 bg-green-100 text-green-700 text-xs rounded-full">
                 RAG Active
@@ -460,10 +569,10 @@ export const ProjectChatArea: React.FC = () => {
           <div className="space-y-4">
             {messages.map((message: any) => {
               return (
-                <div key={message.id} className={`flex ${message.role?.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                  <div className={`max-w-2xl ${message.role?.role === 'user' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-900 border border-gray-200'} rounded-lg px-4 py-3 shadow-sm`}>
-                    <div className="whitespace-pre-wrap text-sm leading-relaxed">{message.role?.content || message.content}</div>
-                    <div className={`text-xs mt-2 ${message.role?.role === 'user' ? 'text-blue-100' : 'text-gray-500'}`}>
+                <div key={message.id} className={`flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                  <div className={`max-w-2xl ${message.role === 'user' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-900 border border-gray-200'} rounded-lg px-4 py-3 shadow-sm`}>
+                    <div className="whitespace-pre-wrap text-sm leading-relaxed">{message.content}</div>
+                    <div className={`text-xs mt-2 ${message.role === 'user' ? 'text-blue-100' : 'text-gray-500'}`}>
                       {formatTime(message.created_at)}
                     </div>
                   </div>

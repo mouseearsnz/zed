@@ -148,9 +148,10 @@ getApiVersionForModel(model: string): 'v1' | 'v1beta' {
       
       // Google doesn't have a public models endpoint, so we'll return known models
       // Only include models that are currently available and working
+      // Note: gemini-1.5-pro-latest and gemini-1.5-flash-latest are deprecated as of 2025
       const knownModels = [
         'gemini-2.5-flash',
-        'gemini-2.5-pro'
+        // Removed deprecated models: gemini-1.5-pro-latest, gemini-1.5-flash-latest (404 errors)
       ].sort((a, b) => {
         // Sort by version and capability: 2.5 > 1.5 > 1.0, Pro > Flash > Vision
         const getPriority = (model: string): number => {

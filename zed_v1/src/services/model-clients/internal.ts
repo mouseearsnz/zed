@@ -70,11 +70,16 @@ export abstract class BaseModelClient implements ModelClient {
   }
 
   /**
-   * Common error handling
+   * Common error handling — throws an Error with a provider-prefixed message.
+   * The return type is `never` so callers can write `return this.handleError(…)`.
    */
   protected handleError(error: any, context: string): never {
-    console.error(`${this.provider} API Error (${context}):`, error);
-    throw new Error(`${this.provider} API Error (${context}): ${error.message || error}`);
+    const raw = error?.message || error;
+    // Avoid double-wrapping: if the string already starts with our prefix, re-throw as-is
+    const prefix = `${this.provider} API Error (${context}): `;
+    const msg = typeof raw === 'string' && raw.startsWith(prefix) ? raw : `${prefix}${raw}`;
+    console.error(msg);
+    throw new Error(msg);
   }
 
   /**

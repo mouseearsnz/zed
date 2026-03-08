@@ -1,6 +1,156 @@
 import { BaseModelClient } from './internal';
 import { logger } from '../../utils/logger';
 
+// ── OpenAI model-level rules ───────────────────────────────────────────────
+
+type TemperatureMode = 'free' | 'default_only' | 'unsupported';
+type ReasoningEffortCap = 'low' | 'medium' | 'high' | null; // null = no reasoning param
+
+export interface OpenAiModelRule {
+  /** How this model handles the temperature parameter */
+  temperature: TemperatureMode;
+  /** Maximum reasoning.effort the model accepts (null = don't send reasoning) */
+  maxReasoningEffort: ReasoningEffortCap;
+  /** Whether the model needs tools (e.g. deep-research) */
+  requiresTools?: { type: string }[];
+  /** Model that requires special access / is not generally available */
+  advancedOnly?: boolean;
+  /** Responses API max_output_tokens default */
+  maxOutputTokens: number;
+}
+
+/**
+ * Declarative rules for known OpenAI models.
+ * Checked in order — first matching prefix wins.
+ */
+const MODEL_RULES: Array<{ match: (id: string) => boolean; rule: OpenAiModelRule }> = [
+  // ── Deep research (must come before generic o3/o4) ───────────────────
+  {
+    match: id => id.includes('deep-research'),
+    rule: {
+      temperature: 'unsupported',
+      maxReasoningEffort: 'medium',
+      requiresTools: [{ type: 'web_search_preview' }],
+      advancedOnly: true,
+      maxOutputTokens: 8192,
+    },
+  },
+  // ── o3-mini ──────────────────────────────────────────────────────────
+  {
+    match: id => id.startsWith('o3-mini'),
+    rule: { temperature: 'unsupported', maxReasoningEffort: 'high', maxOutputTokens: 4096 },
+  },
+  // ── o3 (non-mini) ────────────────────────────────────────────────────
+  {
+    match: id => id.startsWith('o3'),
+    rule: { temperature: 'default_only', maxReasoningEffort: 'high', maxOutputTokens: 4096 },
+  },
+  // ── o4-mini ──────────────────────────────────────────────────────────
+  {
+    match: id => id.startsWith('o4-mini'),
+    rule: { temperature: 'default_only', maxReasoningEffort: 'medium', maxOutputTokens: 4096 },
+  },
+  // ── o4 (non-mini, future-proof) ──────────────────────────────────────
+  {
+    match: id => id.startsWith('o4'),
+    rule: { temperature: 'default_only', maxReasoningEffort: 'high', maxOutputTokens: 4096 },
+  },
+  // ── o1-mini / o1-preview ─────────────────────────────────────────────
+  {
+    match: id => id.startsWith('o1-mini') || id.startsWith('o1-preview'),
+    rule: { temperature: 'unsupported', maxReasoningEffort: null, maxOutputTokens: 4096 },
+  },
+  // ── o1-pro ───────────────────────────────────────────────────────────
+  {
+    match: id => id.startsWith('o1-pro'),
+    rule: { temperature: 'unsupported', maxReasoningEffort: 'high', maxOutputTokens: 4096 },
+  },
+  // ── o1 (catch-all) ───────────────────────────────────────────────────
+  {
+    match: id => id.startsWith('o1'),
+    rule: { temperature: 'unsupported', maxReasoningEffort: null, maxOutputTokens: 4096 },
+  },
+  // ── GPT-5-pro ────────────────────────────────────────────────────────
+  {
+    match: id => id.startsWith('gpt-5-pro'),
+    rule: { temperature: 'free', maxReasoningEffort: 'high', advancedOnly: true, maxOutputTokens: 8192 },
+  },
+  // ── GPT-5-chat ───────────────────────────────────────────────────────
+  {
+    match: id => id.includes('gpt-5-chat'),
+    rule: { temperature: 'free', maxReasoningEffort: null, maxOutputTokens: 4096 },
+  },
+  // ── GPT-5-nano ───────────────────────────────────────────────────────
+  {
+    match: id => id.includes('gpt-5-nano'),
+    rule: { temperature: 'free', maxReasoningEffort: 'medium', maxOutputTokens: 8192 },
+  },
+  // ── GPT-5-mini ───────────────────────────────────────────────────────
+  {
+    match: id => id.includes('gpt-5-mini'),
+    rule: { temperature: 'free', maxReasoningEffort: 'medium', maxOutputTokens: 4096 },
+  },
+  // ── GPT-5 (catch-all) ────────────────────────────────────────────────
+  {
+    match: id => id.startsWith('gpt-5'),
+    rule: { temperature: 'free', maxReasoningEffort: 'medium', maxOutputTokens: 4096 },
+  },
+];
+
+/** Fallback for any model not matched above */
+const DEFAULT_RULE: OpenAiModelRule = {
+  temperature: 'free',
+  maxReasoningEffort: null,
+  maxOutputTokens: 2048,
+};
+
+/** Resolve the rule for a given model id */
+export function getOpenAiModelRule(modelId: string): OpenAiModelRule {
+  for (const entry of MODEL_RULES) {
+    if (entry.match(modelId)) return entry.rule;
+  }
+  return DEFAULT_RULE;
+}
+
+/**
+ * Strip or clamp parameters that the target model does not support.
+ * Returns a new object — never mutates the input.
+ */
+export function sanitizeOpenAiRequest(modelId: string, body: Record<string, any>): Record<string, any> {
+  const rule = getOpenAiModelRule(modelId);
+  const out = { ...body };
+
+  // ── temperature ──────────────────────────────────────────────────────
+  if (rule.temperature === 'unsupported') {
+    delete out.temperature;
+  } else if (rule.temperature === 'default_only') {
+    // Only the default value (1) is accepted — remove custom values
+    if (out.temperature !== undefined && out.temperature !== 1) {
+      delete out.temperature;
+    }
+  }
+
+  // ── reasoning.effort ─────────────────────────────────────────────────
+  if (rule.maxReasoningEffort === null) {
+    delete out.reasoning;
+  } else if (out.reasoning?.effort) {
+    const cap = rule.maxReasoningEffort;
+    const order: Record<string, number> = { low: 1, medium: 2, high: 3 };
+    if (order[out.reasoning.effort] > order[cap]) {
+      out.reasoning = { ...out.reasoning, effort: cap };
+    }
+  }
+
+  // ── tools requirement ────────────────────────────────────────────────
+  if (rule.requiresTools && !out.tools) {
+    out.tools = rule.requiresTools;
+  }
+
+  return out;
+}
+
+// ── Client ─────────────────────────────────────────────────────────────────
+
 /**
  * OpenAI Model Client Implementation
  * 
@@ -15,10 +165,6 @@ export class OpenAIClient extends BaseModelClient {
     super('openai', apiKey);
   }
 
-  // Cache for unsupported parameters and temperature compatibility
-  private static unsupportedParamsCache = new Map<string, Set<string>>();
-  private static temperatureModeCache = new Map<string, "free" | "default_only" | "unsupported">();
-
   validateApiKey(apiKey: string): boolean {
     // OpenAI API keys typically start with 'sk-'
     return apiKey.startsWith('sk-') && apiKey.length > 20;
@@ -32,26 +178,6 @@ export class OpenAIClient extends BaseModelClient {
     return 'gpt-4o-mini';
   }
 
-  // Get model-aware defaults for Responses API
-  private getResponsesDefaults(model: string): { max_output_tokens: number; reasoning?: { effort: 'low' | 'medium' | 'high' } } {
-    if (model.startsWith('gpt-5-pro')) {
-      return { 
-        max_output_tokens: 512, // Smaller default for pro models (faster, cheaper)
-        reasoning: { effort: 'low' } // Use low reasoning effort for speed
-      };
-    } else if (model.startsWith('gpt-5')) {
-      return { 
-        max_output_tokens: 768, // Standard default for regular GPT-5
-        reasoning: { effort: 'medium' } // Medium reasoning for quality/speed balance
-      };
-    } else {
-      // Fallback for other models
-      return { 
-        max_output_tokens: 2048 // Large default for compatibility
-      };
-    }
-  }
-
   async sendMessage(messages: any[], apiKey: string, options?: any): Promise<string> {
     // Validate API key
     if (!this.validateApiKey(apiKey)) {
@@ -59,85 +185,61 @@ export class OpenAIClient extends BaseModelClient {
     }
 
     try {
-      // Real OpenAI API implementation
       const model = options?.model || this.getDefaultModel();
-      
+      const rule = getOpenAiModelRule(model);
+
       // Determine if model requires max_completion_tokens instead of max_tokens
-      // Newer models like gpt-4, gpt-4o, o1, and gpt-5.x use max_completion_tokens
-      const usesMaxCompletionTokens = model.includes('gpt-4') || 
-                                       model.includes('gpt-4o') || 
-                                       model.includes('o1') ||
-                                       model.startsWith('gpt-5');
-      
+      const usesMaxCompletionTokens = model.startsWith('o1') ||
+                                       model.startsWith('o3') ||
+                                       model.startsWith('o4');
+
       // Check if this is a responses-only model
-      const isResponsesOnlyModel = model.includes('gpt-5-pro-2025-10-06') || 
-                                   model.includes('gpt-5-pro-2025-03-19') ||
-                                   model.includes('gpt-5-pro') ||
-                                   model.startsWith('gpt-5'); // ALL GPT-5 models use responses endpoint
-      
-      // Check cache for unsupported parameters and temperature compatibility
-      const cachedUnsupportedParams = OpenAIClient.unsupportedParamsCache.get(model);
-      const temperatureMode = OpenAIClient.temperatureModeCache.get(model) || 'free';
-      const hasTemperatureUnsupported = cachedUnsupportedParams?.has('temperature');
-      
-      // Determine endpoint and request format
-      const isResponsesEndpoint = isResponsesOnlyModel;
-      const endpoint = isResponsesEndpoint 
+      const isResponsesEndpoint = model.startsWith('gpt-5') ||
+                                  model.startsWith('o1-pro') ||
+                                  model.includes('deep-research');
+
+      const endpoint = isResponsesEndpoint
         ? 'https://api.openai.com/v1/responses'
         : 'https://api.openai.com/v1/chat/completions';
-      
-      // Get model-aware defaults for Responses API
-      const defaults = this.getResponsesDefaults(model);
-      
-      // Build request body based on endpoint type
-      let requestBody: any;
+
+      // ── Build raw request body ───────────────────────────────────────
+      let rawBody: Record<string, any>;
       if (isResponsesEndpoint) {
-        // Responses API format - use model-aware defaults, handle temperature based on cache
-        const shouldIncludeTemperature = temperatureMode === 'free' && !hasTemperatureUnsupported;
-        
-        requestBody = {
+        rawBody = {
           model,
-          input: messages, // Responses API uses 'input' instead of 'messages'
-          max_output_tokens: options?.max_output_tokens || defaults.max_output_tokens || 4096,
-          ...(defaults.reasoning && { reasoning: defaults.reasoning }),
-          ...(shouldIncludeTemperature && { temperature: 0.7 }),
+          input: messages,
+          max_output_tokens: options?.max_output_tokens || rule.maxOutputTokens || 4096,
+          temperature: 0.7,
+          ...(rule.maxReasoningEffort && { reasoning: { effort: rule.maxReasoningEffort } }),
         };
       } else {
-        // Chat completions API format
-        requestBody = {
+        rawBody = {
           model,
           messages,
           temperature: 0.7,
-          ...(usesMaxCompletionTokens ? { max_completion_tokens: options?.max_tokens || 2048 } : { max_tokens: options?.max_tokens || 2048 }),
+          ...(usesMaxCompletionTokens
+            ? { max_completion_tokens: options?.max_tokens || 2048 }
+            : { max_tokens: options?.max_tokens || 2048 }),
         };
       }
-      
-      console.log('🔍 [OPENAI RAW REQUEST] Full API Request:', {
+
+      // ── Sanitize against model rules (first pass) ───────────────────
+      let requestBody = sanitizeOpenAiRequest(model, rawBody);
+
+      console.log('🔍 [OPENAI RAW REQUEST]', {
         url: endpoint,
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${apiKey.substring(0, 10)}...`,
-        },
-        body: requestBody, // Full raw request body
-        messagesCount: messages.length,
-        totalCharacters: messages.reduce((sum: number, msg: any) => sum + (msg.content?.length || 0), 0),
-        tokenParam: usesMaxCompletionTokens ? 'max_completion_tokens' : 'max_tokens',
-        modelDetection: `${model} -> ${isResponsesEndpoint ? 'responses' : 'chat'} endpoint`,
-        endpointType: isResponsesEndpoint ? 'Responses API' : 'Chat Completions API',
-        temperatureMode,
-        hasTemperatureUnsupported,
-        retryAttempted: false,
+        body: requestBody,
+        rule: { temperature: rule.temperature, maxReasoningEffort: rule.maxReasoningEffort, advancedOnly: rule.advancedOnly },
+        sanitized: JSON.stringify(rawBody) !== JSON.stringify(requestBody),
       });
-      
+
       logger.debug('api:openai', 'Sending request to OpenAI', {
         model,
         endpoint,
         messagesCount: messages.length,
-        totalCharacters: messages.reduce((sum: number, msg: any) => sum + (msg.content?.length || 0), 0),
       });
-      
-      // Call OpenAI API with retry mechanism for unsupported temperature
+
+      // ── First attempt ────────────────────────────────────────────────
       let response = await fetch(endpoint, {
         method: 'POST',
         headers: {
@@ -149,132 +251,148 @@ export class OpenAIClient extends BaseModelClient {
 
       let retryAttempted = false;
 
-      // Retry once if temperature is not supported (Responses API only)
-      if (isResponsesEndpoint && !response.ok && response.status === 400) {
+      // ── Auto-retry on 400 payload-incompatible errors ────────────────
+      if (!response.ok && response.status === 400) {
         const errorText = await response.clone().text();
         try {
           const errorData = JSON.parse(errorText);
-          if (errorData?.error?.message?.includes('Unsupported parameter: \'temperature\'') && !hasTemperatureUnsupported) {
-            console.log('🔄 OpenAI: retrying without temperature (model does not support it)');
-            
-            // Cache this unsupported parameter for future requests
-            if (!OpenAIClient.unsupportedParamsCache.has(model)) {
-              OpenAIClient.unsupportedParamsCache.set(model, new Set(['temperature']));
+          const msg: string = errorData?.error?.message || '';
+
+          // Detect payload compatibility issues we can fix by stripping params
+          const isPayloadIssue =
+            msg.includes('Unsupported parameter') ||
+            msg.includes('Unsupported value') ||
+            msg.includes('does not support') ||
+            msg.includes('is not supported with this model') ||
+            msg.includes('Only the default') ||
+            msg.includes('only supports');
+
+          if (isPayloadIssue) {
+            console.log(`🔄 [OPENAI RETRY] Payload incompatible for ${model}: ${msg}`);
+            console.log('🔄 [OPENAI RETRY] Stripping temperature + clamping reasoning, retrying…');
+
+            // Aggressively strip: remove temperature entirely, cap reasoning to medium
+            const retryBody = { ...requestBody };
+            delete retryBody.temperature;
+            if (retryBody.reasoning?.effort) {
+              const order: Record<string, number> = { low: 1, medium: 2, high: 3 };
+              if (order[retryBody.reasoning.effort] > 2) {
+                retryBody.reasoning = { ...retryBody.reasoning, effort: 'medium' };
+              }
             }
-            
-            // Cache temperature mode for this model
-            if (errorData?.error?.message?.includes('Only default (1) value is supported')) {
-              OpenAIClient.temperatureModeCache.set(model, 'default_only');
-            } else {
-              OpenAIClient.temperatureModeCache.set(model, 'unsupported');
-            }
-            
-            // Retry without temperature
-            const retryRequestBody = {
-              model,
-              input: messages,
-              max_output_tokens: options?.max_output_tokens || defaults.max_output_tokens || 4096,
-              ...(defaults.reasoning && { reasoning: defaults.reasoning }),
-            };
-            
+
+            console.log('🔄 [OPENAI RETRY] Retry body:', retryBody);
+
             response = await fetch(endpoint, {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${apiKey}`,
               },
-              body: JSON.stringify(retryRequestBody),
+              body: JSON.stringify(retryBody),
             });
+            retryAttempted = true;
+            requestBody = retryBody;
           }
-        } catch (e) {
-          // If we can't parse error, just continue with original response
+        } catch (_e) {
+          // Parse failed — fall through to normal error handling
         }
       }
 
+      // ── Handle non-OK after optional retry ───────────────────────────
       if (!response.ok) {
         const errorText = await response.clone().text();
         const truncatedError = errorText.length > 500 ? errorText.substring(0, 500) + '...' : errorText;
-        
-        // Log raw error response for debugging
-        console.log('🔍 [OPENAI RAW ERROR] Full Error Response:', {
+
+        let userMessage = `API Error: ${response.status}`;
+        try {
+          const errorData = JSON.parse(errorText);
+          if (errorData?.error?.message) {
+            userMessage = errorData.error.message;
+            if (errorData.error.code === 'model_not_found' ||
+                errorData.error.message.includes('does not exist') ||
+                errorData.error.message.includes('not found')) {
+              userMessage = `Model "${model}" is not available. This model may not exist yet or requires special access. Please select a different model.`;
+            }
+          }
+        } catch (_e) { /* use status code */ }
+
+        console.log('🔍 [OPENAI RAW ERROR]', {
           status: response.status,
-          statusText: response.statusText,
-          headers: {
-            'content-type': response.headers.get('content-type'),
-            'openai-organization': response.headers.get('openai-organization'),
-            'openai-version': response.headers.get('openai-version'),
-            'x-request-id': response.headers.get('x-request-id'),
-          },
-          errorBody: errorText, // Full raw error response
-          truncatedError: truncatedError,
+          model,
+          endpoint,
+          retryAttempted,
+          errorBody: errorText,
+          userMessage,
         });
-        
+
         logger.error('api:openai', 'API Error', {
           status: response.status,
-          statusText: response.statusText,
+          model,
           error: truncatedError,
           requestId: response.headers.get('x-request-id'),
+          retryAttempted,
         });
-        
-        return Promise.resolve(this.handleError(`API Error: ${response.status}`, 'Message sending'));
+
+        return Promise.resolve(this.handleError(userMessage, 'Message sending'));
       }
 
       const data = await response.json();
-      
-      // Parse response based on endpoint type
+
+      // ── Incomplete responses (Responses API only) ────────────────────
+      if (isResponsesEndpoint && data.status === 'incomplete') {
+        const reason = data.incomplete_details?.reason || 'unknown';
+        console.warn(`⚠️ [OPENAI] Incomplete response from ${model}: ${reason}`);
+
+        const partialText = data.output?.find((item: any) => item.type === 'message')?.content?.find((c: any) => c.type === 'output_text')?.text || '';
+
+        if (partialText) {
+          logger.warn('api:openai', 'Incomplete response with partial text', { model, reason, partialLength: partialText.length });
+          return partialText + '\n\n[Note: Response was incomplete due to token limit. Consider using a model with higher capacity or reducing your prompt length.]';
+        } else {
+          return Promise.resolve(this.handleError(`Model response incomplete (${reason}). The model may need more output tokens or the request was too complex.`, 'Message sending'));
+        }
+      }
+
+      // ── Extract generated text ───────────────────────────────────────
       let generatedText = '';
       if (isResponsesEndpoint) {
-        // Responses API format - prefer output_text, fallback to message content
-        generatedText = data.output_text || 
+        generatedText = data.output_text ||
                      data.output?.find((item: any) => item.type === 'message')?.content?.find((c: any) => c.type === 'output_text')?.text ||
                      data.output?.find((item: any) => item.type === 'message')?.content?.[0]?.text ||
                      '';
       } else {
-        // Chat completions API format
         generatedText = data.choices?.[0]?.message?.content || '';
       }
-      
-      // Log FULL raw OpenAI API response object exactly as received
-      const startTime = performance.now();
+
+      // ── Logging ──────────────────────────────────────────────────────
       console.log('----------------------------------------');
       console.log('🧠 OpenAI RAW API Response');
       console.log('----------------------------------------');
-      console.log(`Requested: ${model} | Response: ${data.model || 'Unknown Model'} | Endpoint: ${isResponsesEndpoint ? 'Responses' : 'Chat Completions'}`);
+      console.log(`Requested: ${model} | Response: ${data.model || 'Unknown Model'} | Endpoint: ${isResponsesEndpoint ? 'Responses' : 'Chat Completions'} | Retry: ${retryAttempted}`);
       console.log('----------------------------------------');
       console.log(JSON.stringify(data, null, 2));
       console.log('----------------------------------------');
-      
-      // DEV-only timing log
-      if (typeof import.meta !== 'undefined' && import.meta.env?.DEV) {
-        const latency = Math.round(performance.now() - startTime);
-        console.log(`OpenAI responses latency: ${latency}ms (model=${model}, effort=${defaults.reasoning?.effort || 'default'}, max_output_tokens=${defaults.max_output_tokens}, temperatureMode=${temperatureMode})`);
-      }
-      
-      // Also log with structured logger for filtering
+
       logger.info('api:openai', 'Received API response', {
-        status: response.status,
-        statusText: response.statusText,
         model: data.model,
-        choices: data.choices?.length,
         usage: data.usage,
         generatedTextLength: generatedText.length,
         requestId: response.headers.get('x-request-id'),
-        processingTime: response.headers.get('openai-processing-ms'),
         endpointType: isResponsesEndpoint ? 'Responses API' : 'Chat Completions API',
-        temperatureMode,
-        hasTemperatureUnsupported,
         retryAttempted,
       });
-      
-      // Return response with optional raw data for debugging
+
+      // ── Return ───────────────────────────────────────────────────────
       if (options?.debugReturnRaw) {
         return {
           text: generatedText || this.handleError('No response from API', 'Message sending'),
           raw: data,
-          endpoint: isResponsesEndpoint ? '/v1/responses' : '/v1/chat/completions'
+          endpoint: isResponsesEndpoint ? '/v1/responses' : '/v1/chat/completions',
+          retryAttempted,
         } as any;
       }
-      
+
       return generatedText || this.handleError('No response from API', 'Message sending');
     } catch (error) {
       logger.error('api:openai', 'Network Error', {
@@ -337,8 +455,8 @@ export class OpenAIClient extends BaseModelClient {
       const chatModels = data.data
         .filter((model: any) => {
           const modelId = model.id;
-          // Include GPT models with more comprehensive filtering
-          return modelId.includes('gpt') && 
+          // Include GPT and o-series models, exclude specialized/deprecated/non-existent ones
+          return (modelId.includes('gpt') || modelId.startsWith('o1') || modelId.startsWith('o3') || modelId.startsWith('o4')) && 
                  !modelId.includes('realtime') && 
                  !modelId.includes('audio') &&
                  !modelId.includes('vision-preview') && // Exclude old vision previews
@@ -348,14 +466,18 @@ export class OpenAIClient extends BaseModelClient {
                  !modelId.includes('search-preview') && // Exclude search preview models
                  !modelId.includes('image') && // Exclude image generation models
                  !modelId.includes('instruct') && // Exclude instruct models (deprecated)
-                 !modelId.startsWith('gpt-5'); // Exclude all GPT-5 models (beta/experimental, API timeout issues)
+                 !modelId.includes('gpt-5-pro'); // Exclude gpt-5-pro (not available yet or requires special access)
         })
         .map((model: any) => model.id)
         .sort((a: string, b: string) => {
           // Enhanced sorting by model capability and version
           const getPriority = (model: string): number => {
-            // Priority order: newest GPT-5 > GPT-4o > GPT-4 > GPT-3.5
+            // Priority order: o4 > o3 > GPT-5 > GPT-4.1 > o1 > GPT-4o > GPT-4 > GPT-3.5
+            if (model.startsWith('o4')) return 120;
+            if (model.startsWith('o3')) return 110;
             if (model.startsWith('gpt-5')) return 100;
+            if (model.startsWith('gpt-4.1')) return 90;
+            if (model.startsWith('o1')) return 85;
             if (model.includes('gpt-4o')) return 80;
             if (model.includes('gpt-4') && !model.includes('gpt-4o')) return 60;
             if (model.includes('gpt-3.5')) return 40;

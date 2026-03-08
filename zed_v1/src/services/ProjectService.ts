@@ -1,4 +1,6 @@
 import { ProjectsDatabaseBrowser } from '../storage/projects-database-browser';
+import { TauriProjectService } from './TauriProjectService';
+import { isTauri } from './tauri-backend';
 import { Project, ProjectThread, ProjectDocument, ProjectMessage } from '../types';
 
 export class ProjectService {
@@ -134,12 +136,20 @@ export class ProjectService {
   }
 }
 
-// Singleton instance for the app
-let projectServiceInstance: ProjectService | null = null;
+// Singleton instance for the app.
+// When running inside Tauri, use the Rust-backed service.
+// When running in a plain browser (dev), fall back to localStorage.
+let projectServiceInstance: ProjectService | TauriProjectService | null = null;
 
-export function getProjectService(): ProjectService {
+export function getProjectService(): ProjectService | TauriProjectService {
   if (!projectServiceInstance) {
-    projectServiceInstance = new ProjectService();
+    if (isTauri()) {
+      console.log('[ProjectService] Using Tauri backend (SQLite + OS keychain)');
+      projectServiceInstance = new TauriProjectService();
+    } else {
+      console.log('[ProjectService] Using browser localStorage fallback');
+      projectServiceInstance = new ProjectService();
+    }
   }
   return projectServiceInstance;
 }

@@ -659,25 +659,20 @@ export const ChatAreaV2: React.FC = () => {
         ) : (
           <div className="max-w-3xl mx-auto space-y-4">
             {currentChat.messages.map((message, index) => (
-              <div key={message.id || index} className="flex items-start space-x-3">
-                <div className={`w-8 h-8 rounded-full flex items-center justify-center text-white text-sm font-medium ${
-                  message.role === 'user' ? 'bg-slate-700' : 'bg-slate-600'
-                }`}>
-                  {message.role === 'user' ? 'U' : 'AI'}
-                </div>
-                <div className="flex-1">
-                  <div className={`border rounded-lg p-4 ${
+              <div key={message.id || index} className={`flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                <div className={`max-w-2xl ${message.role === 'user' ? 'order-2' : 'order-1'}`}>
+                  <div className={`rounded-lg p-4 ${
                     message.role === 'user' 
-                      ? 'bg-white border-gray-200' 
-                      : 'bg-slate-50 border-gray-200'
+                      ? 'bg-blue-600 text-white' 
+                      : 'bg-gray-100 text-gray-900 border border-gray-200'
                   }`}>
-                    <div className="text-slate-600 whitespace-pre-wrap">
+                    <div className="whitespace-pre-wrap">
                       {message.content === '...' && isSubmitting ? (
                         <div className="flex items-center space-x-2">
-                          <div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce"></div>
-                          <div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '0.1s' }}></div>
-                          <div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '0.2s' }}></div>
-                          <span className="text-slate-400 ml-2">Thinking...</span>
+                          <div className={`w-2 h-2 rounded-full animate-bounce ${message.role === 'user' ? 'bg-blue-200' : 'bg-slate-400'}`}></div>
+                          <div className={`w-2 h-2 rounded-full animate-bounce ${message.role === 'user' ? 'bg-blue-200' : 'bg-slate-400'}`} style={{ animationDelay: '0.1s' }}></div>
+                          <div className={`w-2 h-2 rounded-full animate-bounce ${message.role === 'user' ? 'bg-blue-200' : 'bg-slate-400'}`} style={{ animationDelay: '0.2s' }}></div>
+                          <span className={message.role === 'user' ? 'text-blue-100 ml-2' : 'text-slate-400 ml-2'}>Thinking...</span>
                         </div>
                       ) : (
                         message.content
@@ -686,7 +681,7 @@ export const ChatAreaV2: React.FC = () => {
                   </div>
                   {/* Context button for scrubbed messages */}
                   <MessageContextButton message={message} />
-                  <p className="text-xs text-slate-400 mt-1">
+                  <p className={`text-xs mt-1 ${message.role === 'user' ? 'text-right text-blue-600' : 'text-left text-slate-400'}`}>
                     {message.role === 'user' ? 'User' : getProviderDisplayName(message.modelProvider)} • {formatTime(message.timestamp)}
                   </p>
                 </div>
