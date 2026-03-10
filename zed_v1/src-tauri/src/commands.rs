@@ -5,12 +5,14 @@ use serde::Serialize;
 use tauri::State;
 
 use crate::backup;
+use crate::chunking;
+use crate::embeddings::EmbeddingModel;
 use crate::encryption;
 use crate::export;
 use crate::key_management;
 use crate::paths::AppPaths;
 use crate::rate_limiter::RateLimiter;
-use crate::storage::{attachments, messages, projects, threads};
+use crate::storage::{attachments, chunks, documents, messages, projects, threads};
 
 // ── Managed state ──
 
@@ -19,6 +21,7 @@ pub struct AppState {
     pub paths: AppPaths,
     pub dek: [u8; 32],
     pub rate_limiter: RateLimiter,
+    pub embedding_model: Mutex<Option<EmbeddingModel>>,
 }
 
 // ── Serializable response types ──
@@ -365,6 +368,128 @@ pub fn cleanup_old_backups(
     Ok(deleted)
 }
 
+// ── Document commands ──
+
+#[tauri::command]
+pub fn create_document(
+    state: State<'_, AppState>,
+    project_id: String,
+    thread_id: Option<String>,
+    attachment_id: Option<String>,
+    filename: String,
+    filetype: String,
+    extracted_text: Option<String>,
+    char_count: Option<i64>,
+    token_count: Option<i64>,
+) -> Result<documents::Document, String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    let chars = char_count.unwrap_or_else(|| {
+        extracted_text.as_ref().map(|t| t.len() as i64).unwrap_or(0)
+    });
+    documents::create_document(
+        &conn,
+        &project_id,
+        thread_id.as_deref(),
+        attachment_id.as_deref(),
+        &filename,
+        &filetype,
+        extracted_text.as_deref(),
+        chars,
+        token_count.unwrap_or(0),
+    )
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn list_documents(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<Vec<documents::Document>, String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    documents::list_documents(&conn, &project_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn get_document(
+    state: State<'_, AppState>,
+    document_id: String,
+) -> Result<Option<documents::Document>, String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    documents::get_document(&conn, &document_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn update_document_status(
+    state: State<'_, AppState>,
+    document_id: String,
+    status: String,
+) -> Result<(), String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    documents::update_embedding_status(&conn, &document_id, &status)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn set_doc_pinned(
+    state: State<'_, AppState>,
+    document_id: String,
+    pinned: bool,
+) -> Result<(), String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    documents::set_document_pinned(&conn, &document_id, pinned)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn set_doc_watched(
+    state: State<'_, AppState>,
+    document_id: String,
+    watched: bool,
+) -> Result<(), String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    documents::set_document_watched(&conn, &document_id, watched)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn delete_document(
+    state: State<'_, AppState>,
+    document_id: String,
+) -> Result<(), String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    documents::delete_document(&conn, &document_id).map_err(|e| e.to_string())
+}
+
+// ── Chunk commands ──
+
+#[tauri::command]
+pub fn search_chunks(
+    state: State<'_, AppState>,
+    project_id: String,
+    query_embedding: Vec<f32>,
+    top_k: Option<usize>,
+    threshold: Option<f32>,
+) -> Result<Vec<chunks::ScoredChunk>, String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    chunks::search_chunks(
+        &conn,
+        &project_id,
+        &query_embedding,
+        top_k.unwrap_or(5),
+        threshold.unwrap_or(0.3),
+    )
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn count_project_chunks(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<i64, String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    chunks::count_chunks(&conn, &project_id).map_err(|e| e.to_string())
+}
+
 // ── Rate limiting command ──
 
 #[tauri::command]
@@ -384,4 +509,174 @@ pub fn check_rate_limit(
     }
     
     Ok(allowed)
+}
+
+// ── Embedding / RAG commands ──
+
+/// Lazily load the embedding model from the models directory.
+/// Returns the model directory path used.
+fn ensure_model_loaded(state: &AppState) -> Result<(), String> {
+    let mut model_guard = state.embedding_model.lock().map_err(|e| e.to_string())?;
+    if model_guard.is_some() {
+        return Ok(());
+    }
+
+    // Search order:
+    // 1. <data_dir>/models/... (user-installed)
+    // 2. <exe_dir>/models/... (Tauri bundled resources in production)
+    // 3. <CARGO_MANIFEST_DIR>/models/... (dev fallback)
+    let mut candidates = vec![
+        state.paths.data_dir.join("models/all-MiniLM-L6-v2"),
+    ];
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(exe_dir) = exe.parent() {
+            candidates.push(exe_dir.join("models/all-MiniLM-L6-v2"));
+        }
+    }
+    candidates.push(
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("models/all-MiniLM-L6-v2"),
+    );
+
+    for dir in &candidates {
+        if dir.join("model.onnx").exists() && dir.join("tokenizer.json").exists() {
+            let model = EmbeddingModel::load(dir).map_err(|e| e.to_string())?;
+            log::info!("Embedding model loaded from {}", dir.display());
+            *model_guard = Some(model);
+            return Ok(());
+        }
+    }
+
+    Err(format!(
+        "Embedding model not found. Searched: {:?}",
+        candidates.iter().map(|p| p.display().to_string()).collect::<Vec<_>>()
+    ))
+}
+
+#[tauri::command]
+pub fn embed_query(
+    state: State<'_, AppState>,
+    text: String,
+) -> Result<Vec<f32>, String> {
+    ensure_model_loaded(&state)?;
+    let model_guard = state.embedding_model.lock().map_err(|e| e.to_string())?;
+    let model = model_guard.as_ref().ok_or("Model not loaded")?;
+    model.embed_text(&text).map_err(|e| e.to_string())
+}
+
+#[derive(Serialize)]
+pub struct IndexResult {
+    pub document_id: String,
+    pub chunks_created: usize,
+    pub chunks_embedded: usize,
+}
+
+/// Full indexing pipeline: chunk text → embed each chunk → store in DB.
+/// Creates or updates a document record and its chunks.
+#[tauri::command]
+pub fn index_document(
+    state: State<'_, AppState>,
+    project_id: String,
+    filename: String,
+    content: String,
+    doc_type: Option<String>,
+) -> Result<IndexResult, String> {
+    // 1. Ensure embedding model is loaded
+    ensure_model_loaded(&state)?;
+
+    // 2. Create or find the document
+    let doc_id = {
+        let conn = state.db.lock().map_err(|e| e.to_string())?;
+        let doc = documents::create_document(
+            &conn,
+            &project_id,
+            None,              // thread_id
+            None,              // attachment_id
+            &filename,
+            doc_type.as_deref().unwrap_or("text"),
+            Some(&content),    // extracted_text
+            content.len() as i64,
+            0,                 // token_count (will be updated after chunking)
+        )
+        .map_err(|e| e.to_string())?;
+        doc.id
+    };
+
+    // 3. Chunk the content
+    let config = chunking::ChunkConfig::default();
+    let text_chunks = chunking::chunk_text(&content, &config);
+
+    if text_chunks.is_empty() {
+        // Update document status to "indexed" even if no chunks
+        let conn = state.db.lock().map_err(|e| e.to_string())?;
+        documents::update_embedding_status(&conn, &doc_id, "indexed")
+            .map_err(|e| e.to_string())?;
+        return Ok(IndexResult {
+            document_id: doc_id,
+            chunks_created: 0,
+            chunks_embedded: 0,
+        });
+    }
+
+    // 4. Embed all chunks in one batch (single lock acquisition)
+    let chunk_texts: Vec<&str> = text_chunks.iter().map(|tc| tc.content.as_str()).collect();
+    let embeddings = {
+        let model_guard = state.embedding_model.lock().map_err(|e| e.to_string())?;
+        let model = model_guard.as_ref().ok_or("Model not loaded")?;
+        model.embed_batch(&chunk_texts).map_err(|e| e.to_string())?
+    }; // model lock released here
+
+    let embedded_chunks: Vec<(String, Vec<u8>, usize, usize, usize, usize)> = text_chunks
+        .iter()
+        .zip(embeddings.iter())
+        .map(|(tc, emb)| (
+            tc.content.clone(),
+            chunks::f32_to_bytes(emb),
+            tc.index,
+            tc.token_count,
+            tc.start_offset,
+            tc.end_offset,
+        ))
+        .collect();
+
+    // 5. Store chunks in DB
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+
+    // Delete old chunks for this document first (re-indexing)
+    chunks::delete_chunks_by_document(&conn, &doc_id).map_err(|e| e.to_string())?;
+
+    let chunks_created = embedded_chunks.len();
+    let mut chunks_embedded = 0;
+
+    for (content_text, embedding_bytes, index, token_count, start_off, end_off) in &embedded_chunks {
+        chunks::insert_chunk(
+            &conn,
+            &doc_id,
+            &project_id,
+            *index as i64,
+            content_text,
+            *token_count as i64,
+            *start_off as i64,
+            *end_off as i64,
+            Some(embedding_bytes.as_slice()),
+        )
+        .map_err(|e| e.to_string())?;
+        chunks_embedded += 1;
+    }
+
+    // 6. Update document status
+    documents::update_embedding_status(&conn, &doc_id, "indexed")
+        .map_err(|e| e.to_string())?;
+
+    log::info!(
+        "Indexed document '{}': {} chunks created, {} embedded",
+        filename,
+        chunks_created,
+        chunks_embedded
+    );
+
+    Ok(IndexResult {
+        document_id: doc_id,
+        chunks_created,
+        chunks_embedded,
+    })
 }

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ModelProvider } from '../types';
-import { ApiKeysManager, ApiKeysState } from '../services/api-keys-v2';
+import { ApiKeysState } from '../services/api-keys-v2';
+import { useApiKeys } from '../hooks/useApiKeys';
 import { useModelSelection } from '../hooks/useModelSelection';
 import { useProjectStorageContext } from '../contexts/ProjectStorageContext';
 
@@ -11,7 +12,8 @@ interface ApiKeysModalProps {
 
 export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose }) => {
   const { currentProject, updateProjectSettings } = useProjectStorageContext();
-  const [apiKeys, setApiKeys] = useState<ApiKeysState>(ApiKeysManager.getApiKeys());
+  const { apiKeys: hookApiKeys, updateApiKey: hookUpdateApiKey, validateKeyFormat: hookValidateKeyFormat, refreshKeys } = useApiKeys();
+  const [apiKeys, setApiKeys] = useState<ApiKeysState>(hookApiKeys);
   const [showKeys, setShowKeys] = useState<Record<ModelProvider, boolean>>({
     openai: false,
     anthropic: false,
@@ -35,9 +37,14 @@ export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose }) =
   const modalRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
+  // Sync local state when the hook's state changes (e.g. after async Tauri load)
+  useEffect(() => {
+    setApiKeys(hookApiKeys);
+  }, [hookApiKeys]);
+
   useEffect(() => {
     if (isOpen) {
-      setApiKeys(ApiKeysManager.getApiKeys());
+      refreshKeys();
       // Store current focus element
       previousFocusRef.current = document.activeElement as HTMLElement;
       // Focus first focusable element in modal
@@ -94,7 +101,7 @@ export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose }) =
     
     // Validate format
     let error = '';
-    if (trimmedValue.length > 0 && !ApiKeysManager.validateApiKeyFormat(provider, trimmedValue)) {
+    if (trimmedValue.length > 0 && !hookValidateKeyFormat(provider, trimmedValue)) {
       switch (provider) {
         case 'openai':
           error = 'OpenAI keys must start with "sk-" and be at least 20 characters';
@@ -155,9 +162,9 @@ export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose }) =
       return;
     }
 
-    // Save all keys
+    // Save all keys via the hook (Tauri-aware: OS keychain or localStorage)
     Object.entries(apiKeys).forEach(([provider, config]) => {
-      ApiKeysManager.updateApiKey(provider as ModelProvider, config.key);
+      hookUpdateApiKey(provider as ModelProvider, config.key);
     });
 
     onClose();

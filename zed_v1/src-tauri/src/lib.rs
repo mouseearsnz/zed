@@ -1,6 +1,8 @@
 mod backup;
+mod chunking;
 mod commands;
 mod db;
+mod embeddings;
 mod encryption;
 mod error_recovery;
 mod export;
@@ -53,6 +55,7 @@ pub fn run() {
         paths: app_paths,
         dek,
         rate_limiter: rate_limiter::RateLimiter::new(),
+        embedding_model: Mutex::new(None),
     };
 
     tauri::Builder::default()
@@ -90,7 +93,18 @@ pub fn run() {
             commands::list_backups,
             commands::restore_backup,
             commands::cleanup_old_backups,
+            commands::create_document,
+            commands::list_documents,
+            commands::get_document,
+            commands::update_document_status,
+            commands::set_doc_pinned,
+            commands::set_doc_watched,
+            commands::delete_document,
+            commands::search_chunks,
+            commands::count_project_chunks,
             commands::check_rate_limit,
+            commands::embed_query,
+            commands::index_document,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

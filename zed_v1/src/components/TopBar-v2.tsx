@@ -1,16 +1,17 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { ModelProvider } from '../types';
-import { ApiKeysManager } from '../services/api-keys-v2';
 import { ApiKeysModal } from './ApiKeysModal';
 import { PrivacySettingsModal } from './privacy/PrivacySettingsModal';
 import { PrivacyStorageManager } from '../privacy/storage';
 import { useChatContext } from '../contexts/ChatContext';
+import { useApiKeys } from '../hooks/useApiKeys';
 import { useModelSelection } from '../hooks/useModelSelection';
 import { useProjectStorageContext } from '../contexts/ProjectStorageContext';
 
 export const TopBarV2: React.FC = () => {
   const { currentChat } = useChatContext();
   const { currentProject } = useProjectStorageContext();
+  const { configurationStatus } = useApiKeys();
   const {
     selectedModel,
     selectModel,
@@ -19,42 +20,13 @@ export const TopBarV2: React.FC = () => {
     isLoadingModels,
   } = useModelSelection();
   
-  const [configurationStatus, setConfigurationStatus] = useState<Record<ModelProvider, boolean>>({
-    openai: false,
-    anthropic: false,
-    google: false,
-  });
   const [isApiKeysModalOpen, setIsApiKeysModalOpen] = useState(false);
   const [isPrivacyModalOpen, setIsPrivacyModalOpen] = useState(false);
 
   useEffect(() => {
-    // Update configuration status when modal closes
-    const updateStatus = () => {
-      setConfigurationStatus(ApiKeysManager.getConfigurationStatus());
-      // Refresh models when API keys might have changed
-      refreshModels();
-    };
-
-    updateStatus();
-
-    // Listen for storage changes (in case keys are updated elsewhere)
-    const handleStorageChange = () => {
-      updateStatus();
-    };
-
-    // Also listen for API key changes
-    const handleApiKeysChange = () => {
-      updateStatus();
-    };
-
-    window.addEventListener('storage', handleStorageChange);
-    window.addEventListener('api-keys-changed', handleApiKeysChange);
-    
-    return () => {
-      window.removeEventListener('storage', handleStorageChange);
-      window.removeEventListener('api-keys-changed', handleApiKeysChange);
-    };
-  }, [isApiKeysModalOpen, isPrivacyModalOpen, refreshModels]);
+    // Refresh models when API keys modal closes
+    refreshModels();
+  }, [isApiKeysModalOpen, refreshModels]);
 
   const allModels = useMemo(() => getAllModels(), [getAllModels]);
   const isAnyModelLoading = Object.values(isLoadingModels).some(loading => loading);

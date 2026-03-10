@@ -12,7 +12,7 @@ pub enum DbError {
 }
 
 /// Current schema version. Bump this when adding new migrations.
-const CURRENT_VERSION: u32 = 1;
+const CURRENT_VERSION: u32 = 2;
 
 /// Open (or create) the database at `path` and run any pending migrations.
 pub fn open_and_migrate(path: &Path) -> Result<Connection, DbError> {
@@ -49,8 +49,9 @@ pub fn migrate(conn: &Connection) -> Result<(), DbError> {
         apply_v1(conn)?;
     }
 
-    // Future migrations:
-    // if current < 2 { apply_v2(conn)?; }
+    if current < 2 {
+        apply_v2(conn)?;
+    }
 
     Ok(())
 }
@@ -119,6 +120,63 @@ fn apply_v1(conn: &Connection) -> Result<(), DbError> {
     Ok(())
 }
 
+/// V2: Add documents and chunks tables for RAG pipeline.
+fn apply_v2(conn: &Connection) -> Result<(), DbError> {
+    conn.execute_batch(
+        "
+        CREATE TABLE IF NOT EXISTS documents (
+            id                TEXT PRIMARY KEY,
+            project_id        TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            thread_id         TEXT REFERENCES threads(id) ON DELETE SET NULL,
+            attachment_id     TEXT REFERENCES attachments(id) ON DELETE SET NULL,
+            filename          TEXT NOT NULL,
+            filetype          TEXT NOT NULL,
+            extracted_text    TEXT,
+            char_count        INTEGER NOT NULL DEFAULT 0,
+            token_count       INTEGER NOT NULL DEFAULT 0,
+            embedding_status  TEXT NOT NULL DEFAULT 'pending'
+                              CHECK(embedding_status IN ('pending','processing','indexed','failed')),
+            pinned            INTEGER NOT NULL DEFAULT 0,
+            watched           INTEGER NOT NULL DEFAULT 0,
+            created_at        INTEGER NOT NULL,
+            indexed_at        INTEGER
+        );
+
+        CREATE TABLE IF NOT EXISTS chunks (
+            id              TEXT PRIMARY KEY,
+            document_id     TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+            project_id      TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            chunk_index     INTEGER NOT NULL,
+            content         TEXT NOT NULL,
+            token_count     INTEGER NOT NULL,
+            start_offset    INTEGER NOT NULL,
+            end_offset      INTEGER NOT NULL,
+            embedding       BLOB,
+            created_at      INTEGER NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_documents_project
+            ON documents(project_id);
+        CREATE INDEX IF NOT EXISTS idx_documents_status
+            ON documents(embedding_status);
+        CREATE INDEX IF NOT EXISTS idx_documents_thread
+            ON documents(thread_id);
+        CREATE INDEX IF NOT EXISTS idx_chunks_document
+            ON chunks(document_id, chunk_index);
+        CREATE INDEX IF NOT EXISTS idx_chunks_project
+            ON chunks(project_id);
+        "
+    )?;
+
+    let now = chrono::Utc::now().timestamp();
+    conn.execute(
+        "INSERT INTO schema_version (version, applied_at) VALUES (?1, ?2)",
+        params![2_i64, now],
+    )?;
+
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -148,6 +206,8 @@ mod tests {
         assert!(tables.contains(&"threads".to_string()));
         assert!(tables.contains(&"messages".to_string()));
         assert!(tables.contains(&"attachments".to_string()));
+        assert!(tables.contains(&"documents".to_string()));
+        assert!(tables.contains(&"chunks".to_string()));
         assert!(tables.contains(&"schema_version".to_string()));
     }
 
@@ -160,7 +220,7 @@ mod tests {
         let version: u32 = conn
             .query_row("SELECT MAX(version) FROM schema_version", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 1);
+        assert_eq!(version, 2);
     }
 
     #[test]
@@ -201,5 +261,69 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM threads", [], |r| r.get(0))
             .unwrap();
         assert_eq!(thread_count, 0);
+    }
+
+    #[test]
+    fn v2_documents_and_chunks() {
+        let conn = in_memory();
+        let now = 1000i64;
+
+        conn.execute(
+            "INSERT INTO projects (id, name, slug, created_at, updated_at) VALUES ('p1','Test','test',?1,?1)",
+            params![now],
+        ).unwrap();
+
+        conn.execute(
+            "INSERT INTO documents (id, project_id, filename, filetype, created_at)
+             VALUES ('d1','p1','notes.md','md',?1)",
+            params![now],
+        ).unwrap();
+
+        conn.execute(
+            "INSERT INTO chunks (id, document_id, project_id, chunk_index, content, token_count, start_offset, end_offset, created_at)
+             VALUES ('c1','d1','p1',0,'hello world',2,0,11,?1)",
+            params![now],
+        ).unwrap();
+
+        // Deleting the document should cascade-delete chunks
+        conn.execute("DELETE FROM documents WHERE id='d1'", []).unwrap();
+        let chunk_count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM chunks", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(chunk_count, 0);
+    }
+
+    #[test]
+    fn v2_project_cascade_deletes_documents() {
+        let conn = in_memory();
+        let now = 1000i64;
+
+        conn.execute(
+            "INSERT INTO projects (id, name, slug, created_at, updated_at) VALUES ('p1','Test','test',?1,?1)",
+            params![now],
+        ).unwrap();
+
+        conn.execute(
+            "INSERT INTO documents (id, project_id, filename, filetype, created_at)
+             VALUES ('d1','p1','file.txt','txt',?1)",
+            params![now],
+        ).unwrap();
+
+        conn.execute(
+            "INSERT INTO chunks (id, document_id, project_id, chunk_index, content, token_count, start_offset, end_offset, created_at)
+             VALUES ('c1','d1','p1',0,'chunk text',2,0,10,?1)",
+            params![now],
+        ).unwrap();
+
+        conn.execute("DELETE FROM projects WHERE id='p1'", []).unwrap();
+
+        let doc_count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM documents", [], |r| r.get(0))
+            .unwrap();
+        let chunk_count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM chunks", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(doc_count, 0);
+        assert_eq!(chunk_count, 0);
     }
 }

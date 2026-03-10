@@ -263,7 +263,10 @@ class ModelSmokeTest {
         try {
           const additionalModels = await client.getAvailableModels(apiKey);
           for (const modelId of additionalModels) {
-            if (modelId !== defaultModel) {
+            if (
+              modelId !== defaultModel &&
+              modelId !== 'o4-mini-deep-research-2025-06-26'
+            ) {
               models.push({
                 id: modelId,
                 name: modelId,

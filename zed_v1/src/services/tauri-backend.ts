@@ -176,3 +176,139 @@ export async function exportThreadCsv(threadId: string): Promise<string> {
 export async function exportProjectCsv(projectId: string): Promise<string> {
   return invoke<string>('export_project_csv', { projectId });
 }
+
+// ── Document commands ──
+
+export interface DocumentMeta {
+  id: string;
+  project_id: string;
+  thread_id: string | null;
+  attachment_id: string | null;
+  filename: string;
+  filetype: string;
+  extracted_text: string | null;
+  char_count: number;
+  token_count: number;
+  embedding_status: string;
+  pinned: boolean;
+  watched: boolean;
+  created_at: number;
+  indexed_at: number | null;
+}
+
+export async function createDocument(
+  projectId: string,
+  filename: string,
+  filetype: string,
+  extractedText?: string,
+  threadId?: string,
+  attachmentId?: string,
+  charCount?: number,
+  tokenCount?: number,
+): Promise<DocumentMeta> {
+  return invoke<DocumentMeta>('create_document', {
+    projectId,
+    threadId,
+    attachmentId,
+    filename,
+    filetype,
+    extractedText,
+    charCount,
+    tokenCount,
+  });
+}
+
+export async function listDocuments(projectId: string): Promise<DocumentMeta[]> {
+  return invoke<DocumentMeta[]>('list_documents', { projectId });
+}
+
+export async function getDocument(documentId: string): Promise<DocumentMeta | null> {
+  return invoke<DocumentMeta | null>('get_document', { documentId });
+}
+
+export async function updateDocumentStatus(
+  documentId: string,
+  status: string,
+): Promise<void> {
+  return invoke('update_document_status', { documentId, status });
+}
+
+export async function setDocPinned(
+  documentId: string,
+  pinned: boolean,
+): Promise<void> {
+  return invoke('set_doc_pinned', { documentId, pinned });
+}
+
+export async function setDocWatched(
+  documentId: string,
+  watched: boolean,
+): Promise<void> {
+  return invoke('set_doc_watched', { documentId, watched });
+}
+
+export async function deleteDocument(documentId: string): Promise<void> {
+  return invoke('delete_document', { documentId });
+}
+
+// ── Chunk / search commands ──
+
+export interface ScoredChunk {
+  chunk: {
+    id: string;
+    document_id: string;
+    project_id: string;
+    chunk_index: number;
+    content: string;
+    token_count: number;
+    start_offset: number;
+    end_offset: number;
+    created_at: number;
+  };
+  score: number;
+  document_filename: string;
+}
+
+export async function searchChunks(
+  projectId: string,
+  queryEmbedding: number[],
+  topK?: number,
+  threshold?: number,
+): Promise<ScoredChunk[]> {
+  return invoke<ScoredChunk[]>('search_chunks', {
+    projectId,
+    queryEmbedding,
+    topK,
+    threshold,
+  });
+}
+
+export async function countProjectChunks(projectId: string): Promise<number> {
+  return invoke<number>('count_project_chunks', { projectId });
+}
+
+// ── Embedding / RAG commands ──
+
+export interface IndexResult {
+  document_id: string;
+  chunks_created: number;
+  chunks_embedded: number;
+}
+
+export async function embedQuery(text: string): Promise<number[]> {
+  return invoke<number[]>('embed_query', { text });
+}
+
+export async function indexDocument(
+  projectId: string,
+  filename: string,
+  content: string,
+  docType?: string,
+): Promise<IndexResult> {
+  return invoke<IndexResult>('index_document', {
+    projectId,
+    filename,
+    content,
+    docType,
+  });
+}

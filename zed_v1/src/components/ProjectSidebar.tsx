@@ -4,6 +4,8 @@ import { ProjectSettings } from './ProjectSettings';
 import { useApiKeys } from '../hooks/useApiKeys';
 import { ModelProvider } from '../types';
 import { useProjectStorageContext } from '../contexts/ProjectStorageContext';
+import { isTauri } from '../services/tauri-backend';
+import { TauriRAGService } from '../services/TauriRAGService';
 
 // ── Overflow menu for a project row (⋯ → Files, Settings) ──────────────
 const ProjectOverflowMenu: React.FC<{
@@ -201,8 +203,6 @@ export const ProjectSidebar: React.FC = () => {
     // Always process document for RAG (check project settings inside)
     console.log('🚀 [RAG] Processing document for RAG indexing...');
     try {
-      const { RAGService } = await import('../services/RAGService');
-      
       // Create proper ProjectDocument object
       const projectDoc = {
         id: `doc_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
@@ -215,8 +215,15 @@ export const ProjectSidebar: React.FC = () => {
         watched: false,
         created_at: Date.now()
       };
-      
-      await RAGService.processAndIndexDocument(projectDoc);
+
+      if (isTauri()) {
+        // Rust ONNX embeddings + SQLite storage
+        await TauriRAGService.processAndIndexDocument(currentProject.id, projectDoc);
+      } else {
+        // Browser fallback: in-memory mock embeddings
+        const { RAGService } = await import('../services/RAGService');
+        await RAGService.processAndIndexDocument(projectDoc);
+      }
       console.log('✅ [RAG] Document processed and indexed successfully');
     } catch (error) {
       console.error('❌ [RAG] Failed to process document for RAG:', error);

@@ -38,4 +38,7 @@ thiserror = "1"
 directories = "5"
 log = { version = "0.4", features = ["std"] }
 zeroize = { version = "1.7", features = ["derive"] }
+ort = { version = "2.0.0-rc.9", features = ["download-binaries"] }
+tokenizers = { version = "0.20", default-features = false, features = ["onig"] }
+ndarray = "0.16"
 

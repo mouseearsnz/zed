@@ -89,6 +89,15 @@ export const ChatAreaV2: React.FC = () => {
     return () => window.removeEventListener('privacy-settings-changed', handlePrivacySettingsChange);
   }, [attachments, scrubText]);
 
+  // Clear scrubber state, attachments, and tracking when chat changes
+  useEffect(() => {
+    clearScrubberResult();
+    setAttachments([]);
+    setCurrentScrubberAttachmentId(null);
+    setInputValue('');
+    setErrorMessage('');
+  }, [currentChat?.id]);
+
   // Auto-scroll to bottom when new messages are added
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -180,6 +189,10 @@ export const ChatAreaV2: React.FC = () => {
     if (newAttachments.length > 0) {
       console.log('📎 Adding attachments to queue:', newAttachments.length);
       setAttachments(prev => [...prev, ...newAttachments]);
+      
+      // Clear any stale scrubber result — new attachments invalidate previous scrub
+      clearScrubberResult();
+      setCurrentScrubberAttachmentId(null);
       
       // Start extraction for new attachments
       extractAttachments(newAttachments);
@@ -532,43 +545,66 @@ export const ChatAreaV2: React.FC = () => {
   };
 
   const handleScrubDraft = async () => {
+    const hasText = !!inputValue.trim();
+    const hasAttachments = attachments.length > 0;
+    const scrubbedAttachments = attachments.filter(
+      a => (a.status === 'scrubbed' || a.status === 'parsed') && a.extractResult?.originalText
+    );
+    const hasScrubbableAttachments = scrubbedAttachments.length > 0;
+
     console.log('🔍 handleScrubDraft called', {
       hasScrubberResult: !!scrubberResult,
-      inputValue: inputValue.trim(),
+      hasText,
+      hasAttachments,
+      hasScrubbableAttachments,
       isSubmitting,
       isScrubbing,
       isProviderConfigured,
       showPreview
     });
 
-    // Allow reopening preview if we have a previous result, even if input is empty
-    if (scrubberResult && !inputValue.trim() && !isSubmitting && !isScrubbing && isProviderConfigured) {
-      console.log('🔄 Attempting to reopen preview with existing result');
+    if (isSubmitting || isScrubbing || !isProviderConfigured) {
+      console.log('❌ Early return from handleScrubDraft - busy or not configured');
+      return;
+    }
+
+    // Nothing to scrub
+    if (!hasText && !hasScrubbableAttachments) {
+      // If we have a previous result, allow reopening the preview
+      if (scrubberResult) {
+        console.log('🔄 Reopening preview with existing result');
+        reopenPreview();
+        return;
+      }
+      console.log('❌ Early return from handleScrubDraft - nothing to scrub');
+      return;
+    }
+
+    // Build the full content to scrub (text + attachment content)
+    let contentToScrub = inputValue.trim();
+
+    if (hasScrubbableAttachments) {
+      const attachmentTexts = scrubbedAttachments
+        .map(a => `\n\n--- Attachment: ${a.name} ---\n${a.extractResult!.originalText}`)
+        .join('');
+      contentToScrub = contentToScrub + attachmentTexts;
+    }
+
+    // If we already have a scrubber result for exactly this content, reopen the preview
+    if (scrubberResult && scrubberResult.original === contentToScrub) {
+      console.log('🔄 Reopening preview for matching content');
       reopenPreview();
       return;
     }
 
-    if (!inputValue.trim() || isSubmitting || isScrubbing || !isProviderConfigured) {
-      console.log('❌ Early return from handleScrubDraft');
-      return;
-    }
-
-    // If we already have a scrubber result for this text, reopen the preview
-    if (scrubberResult && scrubberResult.original === inputValue.trim()) {
-      console.log('🔄 Reopening preview for matching text');
-      reopenPreview();
-      return;
-    }
-
-    // Clear attachment tracking since we're scrubbing new text input
+    // Clear attachment tracking since we're doing a fresh scrub
     setCurrentScrubberAttachmentId(null);
 
     setIsSubmitting(true);
     setErrorMessage('Scrubbing message...');
     
     try {
-      // Step 1: Scrub the current draft
-      const result = await scrubText(inputValue.trim());
+      const result = await scrubText(contentToScrub);
       
       if (!result) {
         setErrorMessage('Failed to scrub message for privacy protection.');
@@ -577,8 +613,36 @@ export const ChatAreaV2: React.FC = () => {
         return;
       }
 
-      // Step 2: Replace the draft with scrubbed version
-      setInputValue(result.sanitised);
+      // Replace the text input with only the text portion of the scrubbed result
+      // (strip attachment sections back out for display in the input box)
+      if (hasText && hasScrubbableAttachments) {
+        // The scrubbed text before the first attachment separator is the user prompt
+        const separatorIdx = result.sanitised.indexOf('\n\n--- Attachment:');
+        const scrubbedPrompt = separatorIdx >= 0 ? result.sanitised.substring(0, separatorIdx) : result.sanitised;
+        setInputValue(scrubbedPrompt);
+      } else if (hasText) {
+        setInputValue(result.sanitised);
+      }
+      // If attachment-only, leave inputValue as-is (empty)
+
+      // Update attachment scrub results too
+      if (hasScrubbableAttachments) {
+        for (const att of scrubbedAttachments) {
+          const attHeader = `--- Attachment: ${att.name} ---\n`;
+          const headerIdx = result.sanitised.indexOf(attHeader);
+          if (headerIdx >= 0) {
+            const startIdx = headerIdx + attHeader.length;
+            const nextSep = result.sanitised.indexOf('\n\n--- Attachment:', startIdx);
+            const scrubbedAttText = nextSep >= 0
+              ? result.sanitised.substring(startIdx, nextSep)
+              : result.sanitised.substring(startIdx);
+            setAttachments(prev => prev.map(a =>
+              a.id === att.id ? { ...a, scrubResult: scrubbedAttText, status: 'scrubbed' as AttachmentStatus } : a
+            ));
+          }
+        }
+      }
+
       setErrorMessage('');
       
       // Show success message briefly
@@ -784,25 +848,25 @@ export const ChatAreaV2: React.FC = () => {
                 <button 
                   type="submit"
                   disabled={!inputValue.trim() || isSubmitting || isScrubbing || !isProviderConfigured}
-                  className={`absolute bottom-3 right-3 p-3 rounded-xl transition-all focus:outline-none focus:ring-2 focus:ring-offset-2 transform hover:scale-105 ${
+                  className={`absolute bottom-2.5 right-2.5 p-2.5 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-offset-1 ${
                     !isProviderConfigured
-                      ? 'bg-amber-500 hover:bg-amber-600 focus:ring-amber-400 text-white'
+                      ? 'bg-amber-500 hover:bg-amber-600 focus:ring-amber-400 text-white shadow-sm'
                       : inputValue.trim() && !isSubmitting && !isScrubbing
-                        ? 'bg-blue-500 hover:bg-blue-600 text-white focus:ring-blue-400 shadow-lg'
-                        : 'bg-gray-200 text-gray-400 cursor-not-allowed'
+                        ? 'bg-slate-800 hover:bg-slate-700 text-white focus:ring-slate-500 shadow-sm'
+                        : 'bg-slate-100 text-slate-400 cursor-not-allowed'
                   }`}
                   title="Send message"
                   aria-label="Send message"
                 >
                   {isSubmitting || isScrubbing ? (
-                    <div className="w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin"></div>
+                    <div className="w-4.5 h-4.5 border-2 border-current border-t-transparent rounded-full animate-spin" style={{ width: '1.125rem', height: '1.125rem' }}></div>
                   ) : !isProviderConfigured ? (
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+                    <svg className="w-4.5 h-4.5" style={{ width: '1.125rem', height: '1.125rem' }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
                     </svg>
                   ) : (
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+                    <svg className="w-4.5 h-4.5" style={{ width: '1.125rem', height: '1.125rem' }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
                     </svg>
                   )}
                 </button>
@@ -826,15 +890,15 @@ export const ChatAreaV2: React.FC = () => {
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="flex items-center space-x-2 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-slate-800 border border-slate-300 rounded-lg transition-all focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-1 font-medium"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-300 rounded-lg shadow-sm hover:bg-slate-50 hover:border-slate-400 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-1 transition-colors"
                 title="Attach files"
               >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
                 </svg>
-                <span className="text-sm font-medium">Attach</span>
+                Attach
                 {attachments.length > 0 && (
-                  <span className="bg-blue-500 text-white px-2 py-0.5 rounded-full text-xs font-bold ml-1">
+                  <span className="bg-slate-700 text-white px-1.5 py-0.5 rounded-full text-xs font-semibold ml-0.5 min-w-[1.25rem] text-center">
                     {attachments.length}
                   </span>
                 )}
@@ -844,24 +908,24 @@ export const ChatAreaV2: React.FC = () => {
               <button
                 type="button"
                 onClick={handleScrubDraft}
-                disabled={(!inputValue.trim() && !scrubberResult) || isSubmitting || !isProviderConfigured}
-                className={`flex items-center space-x-2 px-3 py-2 rounded-lg transition-all focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-1 font-medium ${
+                disabled={(!inputValue.trim() && !scrubberResult && !attachments.some(a => (a.status === 'scrubbed' || a.status === 'parsed') && a.extractResult?.originalText)) || isSubmitting || !isProviderConfigured}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-1 transition-colors ${
                   !isProviderConfigured
-                    ? 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200'
-                    : (inputValue.trim() || scrubberResult) && !isSubmitting && !isScrubbing
-                      ? 'bg-blue-100 hover:bg-blue-200 text-blue-700 hover:text-blue-800 border border-blue-300'
-                      : 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200'
+                    ? 'bg-white text-slate-400 cursor-not-allowed border border-slate-200'
+                    : (inputValue.trim() || scrubberResult || attachments.some(a => (a.status === 'scrubbed' || a.status === 'parsed') && a.extractResult?.originalText)) && !isSubmitting && !isScrubbing
+                      ? 'text-slate-600 bg-white border border-slate-300 hover:bg-slate-50 hover:border-slate-400 hover:text-slate-700'
+                      : 'bg-white text-slate-400 cursor-not-allowed border border-slate-200'
                 }`}
                 title="Scrub message for privacy"
               >
                 {isSubmitting || isScrubbing ? (
-                  <div className="w-4 h-4 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+                  <div className="w-4 h-4 border-2 border-slate-400 border-t-transparent rounded-full animate-spin"></div>
                 ) : (
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
                   </svg>
                 )}
-                <span className="text-sm font-medium">Scrub</span>
+                Scrub
               </button>
             </div>
             

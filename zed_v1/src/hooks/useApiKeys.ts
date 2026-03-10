@@ -1,6 +1,8 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { ModelProvider } from '../types';
 import { ApiKeysManager, ApiKeysState } from '../services/api-keys-v2';
+import { TauriApiKeysManager } from '../services/TauriApiKeysManager';
+import { isTauri } from '../services/tauri-backend';
 
 export interface UseApiKeysReturn {
   apiKeys: ApiKeysState;
@@ -13,12 +15,38 @@ export interface UseApiKeysReturn {
   refreshKeys: () => void;
 }
 
+const DEFAULT_STATE: ApiKeysState = {
+  openai: { provider: 'openai', key: '', isConfigured: false },
+  anthropic: { provider: 'anthropic', key: '', isConfigured: false },
+  google: { provider: 'google', key: '', isConfigured: false },
+};
+
 export function useApiKeys(): UseApiKeysReturn {
-  const [apiKeys, setApiKeys] = useState<ApiKeysState>(ApiKeysManager.getApiKeys());
+  const useTauri = isTauri();
+  const [apiKeys, setApiKeys] = useState<ApiKeysState>(
+    useTauri ? DEFAULT_STATE : ApiKeysManager.getApiKeys()
+  );
+  const initializedRef = useRef(false);
+
+  // Load keys from OS keychain on mount when in Tauri mode
+  useEffect(() => {
+    if (useTauri && !initializedRef.current) {
+      initializedRef.current = true;
+      TauriApiKeysManager.getApiKeys()
+        .then(setApiKeys)
+        .catch((err) => console.error('Failed to load API keys from keychain:', err));
+    }
+  }, [useTauri]);
 
   const refreshKeys = useCallback(() => {
-    setApiKeys(ApiKeysManager.getApiKeys());
-  }, []);
+    if (useTauri) {
+      TauriApiKeysManager.getApiKeys()
+        .then(setApiKeys)
+        .catch((err) => console.error('Failed to refresh API keys from keychain:', err));
+    } else {
+      setApiKeys(ApiKeysManager.getApiKeys());
+    }
+  }, [useTauri]);
 
   const configurationStatus: Record<ModelProvider, boolean> = {
     openai: apiKeys.openai.isConfigured,
@@ -27,26 +55,41 @@ export function useApiKeys(): UseApiKeysReturn {
   };
 
   const isConfigured = useCallback((provider: ModelProvider): boolean => {
-    return ApiKeysManager.isConfigured(provider);
+    return apiKeys[provider].isConfigured && apiKeys[provider].key.length > 0;
   }, [apiKeys]);
 
   const getApiKey = useCallback((provider: ModelProvider): string => {
-    return ApiKeysManager.getApiKey(provider);
+    return apiKeys[provider].key;
   }, [apiKeys]);
 
   const updateApiKey = useCallback((provider: ModelProvider, key: string) => {
-    ApiKeysManager.updateApiKey(provider, key);
-    refreshKeys();
-  }, [refreshKeys]);
+    if (useTauri) {
+      TauriApiKeysManager.updateApiKey(provider, key)
+        .then(() => refreshKeys())
+        .catch((err) => console.error('Failed to update API key in keychain:', err));
+    } else {
+      ApiKeysManager.updateApiKey(provider, key);
+      refreshKeys();
+    }
+  }, [useTauri, refreshKeys]);
 
   const clearApiKey = useCallback((provider: ModelProvider) => {
-    ApiKeysManager.updateApiKey(provider, '');
-    refreshKeys();
-  }, [refreshKeys]);
+    if (useTauri) {
+      TauriApiKeysManager.updateApiKey(provider, '')
+        .then(() => refreshKeys())
+        .catch((err) => console.error('Failed to clear API key in keychain:', err));
+    } else {
+      ApiKeysManager.updateApiKey(provider, '');
+      refreshKeys();
+    }
+  }, [useTauri, refreshKeys]);
 
   const validateKeyFormat = useCallback((provider: ModelProvider, key: string): boolean => {
-    return ApiKeysManager.validateApiKeyFormat(provider, key);
-  }, []);
+    // Validation is the same logic regardless of backend
+    return useTauri
+      ? TauriApiKeysManager.validateApiKeyFormat(provider, key)
+      : ApiKeysManager.validateApiKeyFormat(provider, key);
+  }, [useTauri]);
 
   // Listen for storage changes from other tabs/windows and API key updates
   useEffect(() => {

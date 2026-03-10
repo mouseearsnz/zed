@@ -6,6 +6,7 @@ import { usePrivacyScrubber } from '../hooks/usePrivacyScrubber';
 import { Attachment } from '../services/ExtractorRegistry';
 import { ModelFactoryV2 } from '../services/model-factory-v2';
 import { RAGService } from '../services/RAGService';
+import { TauriRAGService } from '../services/TauriRAGService';
 import { PrivacyPreviewModal } from './privacy/PrivacyPreviewModal';
 import { logger } from '../utils/logger';
 import { isTauri, exportThreadCsv, exportProjectCsv } from '../services/tauri-backend';
@@ -312,18 +313,26 @@ export const ProjectChatArea: React.FC = () => {
       console.log('🔍 [RAG] Checking RAG conditions...');
       console.log('🔍 [RAG] Project RAG enabled:', currentProject.rag_enabled);
       console.log('🔍 [RAG] Documents count:', documents.length);
-      console.log('🔍 [RAG] Documents:', documents.map(doc => ({ id: doc.id, filename: doc.filename, pinned: doc.pinned })));
       
       if (currentProject.rag_enabled && documents.length > 0) {
         console.log('✅ [RAG] RAG is enabled and documents exist, generating context...');
-        const ragService = new RAGService();
         
-        // Use proper RAG service to get context
-        const ragContext = await RAGService.createRAGContext(
-          finalMessageContent,
-          documents,
-          currentProject
-        );
+        let ragContext;
+        if (isTauri()) {
+          // Use Rust ONNX embeddings + SQLite vector search
+          ragContext = await TauriRAGService.createRAGContext(
+            finalMessageContent,
+            currentProject.id,
+            currentProject
+          );
+        } else {
+          // Browser fallback: in-memory mock embeddings
+          ragContext = await RAGService.createRAGContext(
+            finalMessageContent,
+            documents,
+            currentProject
+          );
+        }
         
         ragContextText = ragContext.context;
         console.log('📝 [RAG] Generated context:', ragContextText);
@@ -636,7 +645,7 @@ export const ProjectChatArea: React.FC = () => {
             />
           </div>
           
-          <div className="flex gap-2">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => {
@@ -653,28 +662,46 @@ export const ProjectChatArea: React.FC = () => {
                 input.click();
               }}
               disabled={isSubmitting}
-              className="px-4 py-2 bg-green-100 text-green-700 rounded-lg hover:bg-green-200 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-300 rounded-lg shadow-sm hover:bg-slate-50 hover:border-slate-400 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-1 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:border-slate-300 transition-colors"
               title="Attach files"
             >
-              📎 Attach
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
+              </svg>
+              Attach
             </button>
             
             <button
               type="button"
               onClick={handleReopenPreview}
               disabled={isSubmitting || (!inputValue.trim() && attachments.length === 0)}
-              className="px-4 py-2 bg-purple-100 text-purple-700 rounded-lg hover:bg-purple-200 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-300 rounded-lg shadow-sm hover:bg-slate-50 hover:border-slate-400 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-1 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:border-slate-300 transition-colors"
               title="Scrub for sensitive information"
             >
-              🔍 Scrub
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+              </svg>
+              Scrub
             </button>
             
             <button
               type="submit"
               disabled={isSubmitting || !inputValue.trim()}
-              className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed font-medium"
+              className="inline-flex items-center gap-1.5 px-5 py-2 text-sm font-medium text-white bg-slate-800 border border-slate-800 rounded-lg shadow-sm hover:bg-slate-700 hover:border-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-500 focus:ring-offset-1 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-slate-800 transition-colors"
             >
-              {isSubmitting ? 'Sending...' : 'Send'}
+              {isSubmitting ? (
+                <>
+                  <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
+                  Sending
+                </>
+              ) : (
+                <>
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+                  </svg>
+                  Send
+                </>
+              )}
             </button>
           </div>
         </form>
