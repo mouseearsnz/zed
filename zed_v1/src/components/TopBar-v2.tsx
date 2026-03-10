@@ -7,10 +7,12 @@ import { useChatContext } from '../contexts/ChatContext';
 import { useApiKeys } from '../hooks/useApiKeys';
 import { useModelSelection } from '../hooks/useModelSelection';
 import { useProjectStorageContext } from '../contexts/ProjectStorageContext';
+import { useAuth } from '../contexts/AuthContext';
 
 export const TopBarV2: React.FC = () => {
   const { currentChat } = useChatContext();
   const { currentProject } = useProjectStorageContext();
+  const { user, signOut } = useAuth();
   const { configurationStatus } = useApiKeys();
   const {
     selectedModel,
@@ -116,7 +118,7 @@ export const TopBarV2: React.FC = () => {
     <>
       <div className="h-16 bg-white/70 backdrop-blur-sm border-b border-gray-200 flex items-center justify-between px-6">
         <div className="flex items-center space-x-4">
-          <h1 className="text-xl font-semibold text-slate-600">Zed</h1>
+          <h1 className="text-xl font-semibold text-slate-600">Xed</h1>
           <div className="text-sm text-slate-500">v1 MVP</div>
         </div>
         
@@ -182,6 +184,22 @@ export const TopBarV2: React.FC = () => {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
             </svg>
           </button>
+
+          {/* User / Sign Out */}
+          {user && (
+            <div className="flex items-center space-x-2 pl-2 border-l border-gray-200">
+              <span className="text-xs text-slate-400 truncate max-w-[120px]" title={user.email}>
+                {user.email}
+              </span>
+              <button
+                onClick={() => signOut()}
+                className="px-2 py-1 text-xs text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded transition-colors"
+                title="Sign out"
+              >
+                Sign out
+              </button>
+            </div>
+          )}
         </div>
       </div>
 

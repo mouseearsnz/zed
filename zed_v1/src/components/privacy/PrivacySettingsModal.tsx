@@ -235,7 +235,7 @@ export function PrivacySettingsModal({ isOpen, onClose }: PrivacySettingsModalPr
                   Local-Only Privacy Protection
                 </h3>
                 <p className="text-sm text-blue-800 leading-relaxed">
-                  Zed scrubs your messages locally before sending them to AI providers. 
+                  Xed scrubs your messages locally before sending them to AI providers. 
                   Only sanitized content leaves your device. Enable/disable specific categories below.
                 </p>
                 <div className="mt-3 text-xs text-blue-700">

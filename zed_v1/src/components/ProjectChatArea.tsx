@@ -10,6 +10,7 @@ import { TauriRAGService } from '../services/TauriRAGService';
 import { PrivacyPreviewModal } from './privacy/PrivacyPreviewModal';
 import { logger } from '../utils/logger';
 import { isTauri, exportThreadCsv, exportProjectCsv } from '../services/tauri-backend';
+import { useEntitlement } from '../contexts/EntitlementContext';
 import { save } from '@tauri-apps/plugin-dialog';
 import { writeTextFile } from '@tauri-apps/plugin-fs';
 
@@ -31,6 +32,7 @@ export const ProjectChatArea: React.FC = () => {
   
   const { currentProject, currentThread, messages, addMessage, documents } = useProjectStorageContext();
   const { isConfigured, getApiKey } = useApiKeys();
+  const { isReadOnly } = useEntitlement();
   
   // Log render summaries when messages change
   useEffect(() => {
@@ -593,8 +595,17 @@ export const ProjectChatArea: React.FC = () => {
         <div ref={messagesEndRef} />
       </div>
 
+      {/* Read-only overlay banner when user cannot send messages */}
+      {isReadOnly && (
+        <div className="border-t border-amber-200 bg-amber-50 px-6 py-3 text-center">
+          <span className="text-sm text-amber-800">
+            🔒 Read-only mode — upgrade your subscription to send messages
+          </span>
+        </div>
+      )}
+
       {/* Input Area */}
-      <div className="border-t border-gray-200 px-6 py-4">
+      <div className={`border-t border-gray-200 px-6 py-4 ${isReadOnly ? 'opacity-50 pointer-events-none' : ''}`}>
         {/* Error Message */}
         {errorMessage && (
           <div className="mb-3 bg-red-50 border border-red-200 rounded-lg p-3">
@@ -638,10 +649,10 @@ export const ProjectChatArea: React.FC = () => {
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="Type your message..."
+              placeholder={isReadOnly ? 'Upgrade to send messages...' : 'Type your message...'}
               className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
               rows={3}
-              disabled={isSubmitting}
+              disabled={isSubmitting || isReadOnly}
             />
           </div>
           

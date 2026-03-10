@@ -6,6 +6,7 @@ import { ModelProvider } from '../types';
 import { useProjectStorageContext } from '../contexts/ProjectStorageContext';
 import { isTauri } from '../services/tauri-backend';
 import { TauriRAGService } from '../services/TauriRAGService';
+import { useEntitlement } from '../contexts/EntitlementContext';
 
 // ── Overflow menu for a project row (⋯ → Files, Settings) ──────────────
 const ProjectOverflowMenu: React.FC<{
@@ -71,6 +72,7 @@ const Chevron: React.FC<{ expanded: boolean }> = ({ expanded }) => (
 // ── Main sidebar ────────────────────────────────────────────────────────
 export const ProjectSidebar: React.FC = () => {
   const { isConfigured } = useApiKeys();
+  const { canCreateProject, canCreateChat, isReadOnly } = useEntitlement();
   const {
     projects,
     currentProject,
@@ -243,8 +245,13 @@ export const ProjectSidebar: React.FC = () => {
           <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-400">Projects</h2>
           <button
             onClick={() => setShowNewProject(true)}
-            className="p-1 rounded hover:bg-gray-200 text-gray-400 hover:text-gray-600 transition-colors"
-            title="New project"
+            className={`p-1 rounded transition-colors ${
+              canCreateProject
+                ? 'hover:bg-gray-200 text-gray-400 hover:text-gray-600'
+                : 'text-gray-300 cursor-not-allowed'
+            }`}
+            title={canCreateProject ? 'New project' : 'Upgrade to create new projects'}
+            disabled={!canCreateProject}
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -372,8 +379,13 @@ export const ProjectSidebar: React.FC = () => {
               <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-400">Chats</h2>
               <button
                 onClick={() => setShowNewThread(true)}
-                className="p-1 rounded hover:bg-gray-200 text-gray-400 hover:text-gray-600 transition-colors"
-                title="New chat"
+                className={`p-1 rounded transition-colors ${
+                  canCreateChat
+                    ? 'hover:bg-gray-200 text-gray-400 hover:text-gray-600'
+                    : 'text-gray-300 cursor-not-allowed'
+                }`}
+                title={canCreateChat ? 'New chat' : 'Upgrade to create new chats'}
+                disabled={!canCreateChat}
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -507,7 +519,7 @@ export const ProjectSidebar: React.FC = () => {
         <div className="text-[10px] text-gray-400 flex items-center justify-between">
           <span>{projects.length} project{projects.length !== 1 ? 's' : ''}</span>
           {currentProject && <span>{threads.length} chat{threads.length !== 1 ? 's' : ''}</span>}
-          <span>Local storage</span>
+          <span>{isReadOnly ? '🔒 Read-only' : 'Local storage'}</span>
         </div>
       </div>
 
