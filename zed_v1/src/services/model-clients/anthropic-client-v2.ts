@@ -37,7 +37,7 @@ export class AnthropicClient extends BaseModelClient {
   }
 
   getDefaultModel(): string {
-    return 'claude-3-7-sonnet-20250219';
+    return 'claude-sonnet-4-20250514';
   }
 
   async sendMessage(messages: any[], apiKey: string, options?: any): Promise<string> {
@@ -91,6 +91,7 @@ export class AnthropicClient extends BaseModelClient {
           'Content-Type': 'application/json',
           'x-api-key': apiKey,
           'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true',
         },
         body: JSON.stringify(requestBody),
       });
@@ -188,20 +189,15 @@ export class AnthropicClient extends BaseModelClient {
       // Anthropic doesn't have a public models list endpoint.
       // Return known models directly — no validation fetch needed.
       const knownModels = [
+        'claude-opus-4-1-20250805',
+        'claude-opus-4-20250514',
         'claude-sonnet-4-20250514',
-        'claude-3-7-sonnet-20250219',
-        'claude-3-5-sonnet-20241022',
-        'claude-3-5-haiku-20241022', 
-        'claude-3-5-sonnet-20240620',
-        'claude-3-opus-20240229',
-        'claude-3-sonnet-20240229',
-        'claude-3-haiku-20240307'
       ].sort((a, b) => {
-        // Sort by capability: Sonnet > Haiku > Opus, then by date
+        // Sort by capability: Opus > Sonnet > Haiku, then by date
         const getPriority = (model: string): number => {
-          if (model.includes('sonnet')) return 100;
-          if (model.includes('haiku')) return 80;
-          if (model.includes('opus')) return 60;
+          if (model.includes('opus')) return 100;
+          if (model.includes('sonnet')) return 80;
+          if (model.includes('haiku')) return 60;
           return 0;
         };
         

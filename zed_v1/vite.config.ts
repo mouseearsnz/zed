@@ -32,6 +32,13 @@ export default defineConfig(async () => ({
         changeOrigin: true,
         rewrite: (path: string) => path.replace(/^\/api\/anthropic/, ''),
         secure: true,
+        configure: (proxy: any) => {
+          proxy.on('proxyReq', (proxyReq: any) => {
+            // Strip browser headers so Anthropic doesn't detect CORS
+            proxyReq.removeHeader('origin');
+            proxyReq.removeHeader('referer');
+          });
+        },
       },
     },
   },
