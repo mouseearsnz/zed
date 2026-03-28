@@ -1,13 +1,36 @@
 /**
  * TauriRAGService
  *
- * RAG service backed by Rust ONNX embeddings + SQLite vector search.
+ * RAG service backed by Rust ONNX embeddings + SQLite hybrid search.
+ * Features:
+ * - Hybrid search: FTS5 BM25 keyword + cosine semantic similarity
+ * - Token-budget-aware context packing
+ * - Metadata re-ranking: pinned doc boost, recency weighting
+ * - Citation markers for LLM attribution
+ *
  * Used when running inside Tauri; falls back to RAGService in browser mode.
  */
 
-import { isTauri, embedQuery, indexDocument, searchChunks, IndexResult } from './tauri-backend';
+import {
+  isTauri,
+  embedQuery,
+  indexDocument,
+  hybridSearchChunks,
+  IndexResult,
+  ScoredChunk,
+} from './tauri-backend';
 import type { ProjectDocument, ProjectSettings } from '../types';
 import type { RAGResult, RAGContext } from './RAGService';
+
+/** Default token budget for RAG context (prevents context window overflow). */
+const DEFAULT_RAG_TOKEN_BUDGET = 2000;
+
+/** Boost multiplier applied to pinned documents during re-ranking. */
+const PINNED_BOOST = 1.25;
+
+/** Maximum recency boost (applied to documents created within last 7 days). */
+const RECENCY_BOOST_MAX = 1.1;
+const RECENCY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 export class TauriRAGService {
   /**
@@ -44,7 +67,7 @@ export class TauriRAGService {
   }
 
   /**
-   * Create RAG context by embedding the query and searching the Rust DB.
+   * Create RAG context using hybrid search + metadata re-ranking + token budget.
    */
   static async createRAGContext(
     query: string,
@@ -59,13 +82,27 @@ export class TauriRAGService {
       // 1. Embed the query via Rust ONNX model
       const queryEmbedding = await embedQuery(query);
 
-      // 2. Search chunks in Rust SQLite with cosine similarity
-      const topK = settings.top_n || 5;
-      const threshold = settings.similarity_threshold || 0.2;
-      const scored = await searchChunks(projectId, queryEmbedding, topK, threshold);
+      // 2. Hybrid search: FTS5 BM25 keyword + cosine semantic (0.6 semantic weight)
+      const topK = (settings.top_n || 5) * 2; // Fetch extra for re-ranking headroom
+      const threshold = settings.similarity_threshold || 0.15;
+      const scored = await hybridSearchChunks(
+        projectId,
+        query,
+        queryEmbedding,
+        topK,
+        threshold,
+        0.6, // semantic_weight: 60% semantic, 40% keyword
+      );
 
-      // 3. Map to RAGResult[]
-      const results: RAGResult[] = scored.map((sc) => ({
+      // 3. Apply metadata re-ranking (pinned boost, recency)
+      const reranked = this.applyMetadataReranking(scored);
+
+      // 4. Token-budget-aware packing
+      const tokenBudget = DEFAULT_RAG_TOKEN_BUDGET;
+      const packed = this.packWithTokenBudget(reranked, tokenBudget);
+
+      // 5. Map to RAGResult[] with citation info
+      const results: RAGResult[] = packed.map((sc) => ({
         content: sc.chunk.content,
         filename: sc.document_filename,
         score: sc.score,
@@ -73,11 +110,11 @@ export class TauriRAGService {
         chunkId: sc.chunk.id,
       }));
 
-      // 4. Build context string
-      const context = this.buildContext(results);
+      // 6. Build context string with citation markers
+      const context = this.buildContextWithCitations(results);
 
       console.log(
-        `[TauriRAG] Query "${query.substring(0, 40)}…" → ${results.length} results`,
+        `[TauriRAG] Query "${query.substring(0, 40)}…" → ${scored.length} raw → ${packed.length} packed (budget: ${tokenBudget} tokens)`,
       );
 
       return { query, results, context };
@@ -87,17 +124,99 @@ export class TauriRAGService {
     }
   }
 
+  // ── P2: Metadata Re-ranking ──
+
   /**
-   * Build the context string injected into the system prompt.
+   * Apply pinned-doc boost and recency weighting to scored chunks.
+   * Re-sorts by adjusted score descending.
    */
-  static buildContext(results: RAGResult[]): string {
+  private static applyMetadataReranking(scored: ScoredChunk[]): ScoredChunk[] {
+    const now = Date.now();
+
+    const adjusted = scored.map((sc) => {
+      let adjustedScore = sc.score;
+
+      // Boost pinned documents
+      if (sc.document_pinned) {
+        adjustedScore *= PINNED_BOOST;
+      }
+
+      // Recency boost: linear decay from RECENCY_BOOST_MAX to 1.0 over RECENCY_WINDOW_MS
+      const age = now - sc.document_created_at;
+      if (age < RECENCY_WINDOW_MS && age >= 0) {
+        const recencyFactor = 1.0 + (RECENCY_BOOST_MAX - 1.0) * (1.0 - age / RECENCY_WINDOW_MS);
+        adjustedScore *= recencyFactor;
+      }
+
+      return { ...sc, score: adjustedScore };
+    });
+
+    adjusted.sort((a, b) => b.score - a.score);
+    return adjusted;
+  }
+
+  // ── P1: Token-budget-aware context packing ──
+
+  /**
+   * Pack the highest-scoring chunks that fit within the token budget.
+   * Uses a rough heuristic: 1 token ≈ 4 characters.
+   */
+  private static packWithTokenBudget(
+    scored: ScoredChunk[],
+    tokenBudget: number,
+  ): ScoredChunk[] {
+    const packed: ScoredChunk[] = [];
+    let tokensUsed = 0;
+    // Overhead per chunk: citation header + newlines ≈ 50 chars ≈ 12 tokens
+    const OVERHEAD_TOKENS = 12;
+
+    for (const sc of scored) {
+      const chunkTokens = Math.ceil(sc.chunk.content.length / 4) + OVERHEAD_TOKENS;
+      if (tokensUsed + chunkTokens > tokenBudget) {
+        // If we haven't packed anything yet, include at least one chunk (truncated)
+        if (packed.length === 0) {
+          packed.push(sc);
+        }
+        break;
+      }
+      packed.push(sc);
+      tokensUsed += chunkTokens;
+    }
+
+    return packed;
+  }
+
+  // ── P3: Citation markers ──
+
+  /**
+   * Build context string with [Source N] citation markers for LLM attribution.
+   */
+  static buildContextWithCitations(results: RAGResult[]): string {
     if (results.length === 0) return '';
 
     const parts = results.map(
-      (r, i) => `Document ${i + 1} (${r.filename}, relevance: ${r.score.toFixed(2)}):\n${r.content}\n`,
+      (r, i) =>
+        `[Source ${i + 1}] ${r.filename} (relevance: ${r.score.toFixed(2)}):\n${r.content}`,
     );
 
-    return `CONTEXT FROM ATTACHED DOCUMENTS:\n${parts.join('\n')}\nEND CONTEXT\n\n`;
+    const sourceList = results
+      .map((r, i) => `[Source ${i + 1}]: ${r.filename}`)
+      .join('\n');
+
+    return (
+      `CONTEXT FROM PROJECT DOCUMENTS:\n\n` +
+      `${parts.join('\n\n')}\n\n` +
+      `SOURCE INDEX:\n${sourceList}\n\n` +
+      `When citing information from the above context, reference the source using [Source N] notation.\n` +
+      `END CONTEXT\n\n`
+    );
+  }
+
+  /**
+   * Backward-compatible buildContext (no citations).
+   */
+  static buildContext(results: RAGResult[]): string {
+    return this.buildContextWithCitations(results);
   }
 
   /**

@@ -482,6 +482,29 @@ pub fn search_chunks(
 }
 
 #[tauri::command]
+pub fn hybrid_search_chunks(
+    state: State<'_, AppState>,
+    project_id: String,
+    query_text: String,
+    query_embedding: Vec<f32>,
+    top_k: Option<usize>,
+    threshold: Option<f32>,
+    semantic_weight: Option<f32>,
+) -> Result<Vec<chunks::ScoredChunk>, String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    chunks::hybrid_search_chunks(
+        &conn,
+        &project_id,
+        &query_text,
+        &query_embedding,
+        top_k.unwrap_or(5),
+        threshold.unwrap_or(0.2),
+        semantic_weight.unwrap_or(0.6),
+    )
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub fn count_project_chunks(
     state: State<'_, AppState>,
     project_id: String,
@@ -672,6 +695,111 @@ pub fn index_document(
         filename,
         chunks_created,
         chunks_embedded
+    );
+
+    Ok(IndexResult {
+        document_id: doc_id,
+        chunks_created,
+        chunks_embedded,
+    })
+}
+
+/// Index a conversation summary into the RAG pipeline for cross-session memory.
+/// The summary is stored as a special document with filetype "conversation_summary".
+#[tauri::command]
+pub fn index_conversation_summary(
+    state: State<'_, AppState>,
+    project_id: String,
+    thread_id: String,
+    summary: String,
+) -> Result<IndexResult, String> {
+    if summary.trim().len() < 20 {
+        return Err("Summary too short to index".to_string());
+    }
+
+    // 1. Ensure embedding model is loaded
+    ensure_model_loaded(&state)?;
+
+    // 2. Create document record for the summary
+    let filename = format!("conversation-summary-{}", &thread_id[..8.min(thread_id.len())]);
+    let doc_id = {
+        let conn = state.db.lock().map_err(|e| e.to_string())?;
+
+        // Delete any previous summary for this thread to avoid duplicates
+        conn.execute(
+            "DELETE FROM documents WHERE project_id = ?1 AND thread_id = ?2 AND filetype = 'conversation_summary'",
+            rusqlite::params![project_id, thread_id],
+        ).map_err(|e| e.to_string())?;
+
+        let doc = documents::create_document(
+            &conn,
+            &project_id,
+            Some(&thread_id),
+            None,
+            &filename,
+            "conversation_summary",
+            Some(&summary),
+            summary.len() as i64,
+            0,
+        )
+        .map_err(|e| e.to_string())?;
+        doc.id
+    };
+
+    // 3. Chunk the summary
+    let config = chunking::ChunkConfig::default();
+    let text_chunks = chunking::chunk_text(&summary, &config);
+
+    if text_chunks.is_empty() {
+        let conn = state.db.lock().map_err(|e| e.to_string())?;
+        documents::update_embedding_status(&conn, &doc_id, "indexed")
+            .map_err(|e| e.to_string())?;
+        return Ok(IndexResult {
+            document_id: doc_id,
+            chunks_created: 0,
+            chunks_embedded: 0,
+        });
+    }
+
+    // 4. Embed chunks
+    let chunk_texts: Vec<&str> = text_chunks.iter().map(|tc| tc.content.as_str()).collect();
+    let embeddings = {
+        let model_guard = state.embedding_model.lock().map_err(|e| e.to_string())?;
+        let model = model_guard.as_ref().ok_or("Model not loaded")?;
+        model.embed_batch(&chunk_texts).map_err(|e| e.to_string())?
+    };
+
+    // 5. Store chunks
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    chunks::delete_chunks_by_document(&conn, &doc_id).map_err(|e| e.to_string())?;
+
+    let chunks_created = text_chunks.len();
+    let mut chunks_embedded = 0;
+
+    for (tc, emb) in text_chunks.iter().zip(embeddings.iter()) {
+        let emb_bytes = chunks::f32_to_bytes(emb);
+        chunks::insert_chunk(
+            &conn,
+            &doc_id,
+            &project_id,
+            tc.index as i64,
+            &tc.content,
+            tc.token_count as i64,
+            tc.start_offset as i64,
+            tc.end_offset as i64,
+            Some(emb_bytes.as_slice()),
+        )
+        .map_err(|e| e.to_string())?;
+        chunks_embedded += 1;
+    }
+
+    documents::update_embedding_status(&conn, &doc_id, "indexed")
+        .map_err(|e| e.to_string())?;
+
+    log::info!(
+        "Indexed conversation summary for thread '{}': {} chunks",
+        thread_id,
+        chunks_created
     );
 
     Ok(IndexResult {

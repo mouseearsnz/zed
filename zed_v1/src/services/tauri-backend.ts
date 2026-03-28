@@ -267,6 +267,10 @@ export interface ScoredChunk {
   };
   score: number;
   document_filename: string;
+  document_pinned: boolean;
+  document_created_at: number;
+  semantic_score: number;
+  keyword_score: number;
 }
 
 export async function searchChunks(
@@ -280,6 +284,24 @@ export async function searchChunks(
     queryEmbedding,
     topK,
     threshold,
+  });
+}
+
+export async function hybridSearchChunks(
+  projectId: string,
+  queryText: string,
+  queryEmbedding: number[],
+  topK?: number,
+  threshold?: number,
+  semanticWeight?: number,
+): Promise<ScoredChunk[]> {
+  return invoke<ScoredChunk[]>('hybrid_search_chunks', {
+    projectId,
+    queryText,
+    queryEmbedding,
+    topK,
+    threshold,
+    semanticWeight,
   });
 }
 
@@ -310,5 +332,17 @@ export async function indexDocument(
     filename,
     content,
     docType,
+  });
+}
+
+export async function indexConversationSummary(
+  projectId: string,
+  threadId: string,
+  summary: string,
+): Promise<IndexResult> {
+  return invoke<IndexResult>('index_conversation_summary', {
+    projectId,
+    threadId,
+    summary,
   });
 }

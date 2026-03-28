@@ -1,5 +1,6 @@
 import { ProjectDocument, ProjectSettings } from '../types';
 import { DocumentProcessor, DocumentChunk } from './DocumentProcessor';
+import { EmbeddingService } from './EmbeddingService';
 
 export interface RAGResult {
   content: string;
@@ -13,60 +14,80 @@ export interface RAGContext {
   query: string;
   results: RAGResult[];
   context: string;
+  /** When true, embeddings were unavailable and RAG was skipped */
+  unavailable?: boolean;
+  unavailableReason?: string;
 }
 
 /**
- * Enhanced RAG service with proper document processing
+ * Browser-mode RAG service using OpenAI Embeddings API.
+ * Falls back gracefully when no API key is configured.
  */
 export class RAGService {
   // Store chunks and their content for retrieval
   private static readonly CHUNK_STORE: Map<string, string> = new Map();
   private static readonly VECTOR_STORE: Map<string, number[]> = new Map();
+
+  /**
+   * Check if the browser RAG pipeline can produce real embeddings.
+   */
+  static isAvailable(): boolean {
+    return EmbeddingService.isAvailable();
+  }
   
   /**
    * Initialize document processing for a document
    */
   static async processAndIndexDocument(doc: ProjectDocument): Promise<void> {
-    console.log(`🚀 [RAG] Processing and indexing document: ${doc.filename}`);
-    console.log(`📊 [RAG] Current vector store size: ${this.VECTOR_STORE.size} chunks`);
+    if (!EmbeddingService.isAvailable()) {
+      console.warn('[RAG] Browser RAG unavailable — no OpenAI API key configured. Skipping indexing.');
+      return;
+    }
+
+    console.log(`[RAG] Processing and indexing document: ${doc.filename}`);
     
     try {
       // Get document content
       const content = await this.getDocumentContent(doc);
-      console.log(`📄 [RAG] Document content length: ${content.length} chars`);
-      console.log(`📄 [RAG] Document content preview: "${content.substring(0, 100)}..."`);
+      console.log(`[RAG] Document content length: ${content.length} chars`);
       
-      // Safety check - reject very large documents
-      if (content.length > 10000) {
-        console.warn(`⚠️ [RAG] Document too large (${content.length} chars), skipping indexing`);
+      // Safety check - reject very large documents (500k chars ≈ 125k tokens)
+      if (content.length > 500_000) {
+        console.warn(`[RAG] Document too large (${content.length} chars), skipping indexing`);
         return;
       }
       
-      // Process document (chunk, embed, store)
-      const result = await DocumentProcessor.processDocument(
-        doc.doc_id,
-        doc.filename,
-        content
-      );
+      // Chunk the document
+      const chunks = DocumentProcessor.splitIntoChunks(content, doc.doc_id);
       
-      // Safety check to prevent infinite loops
-      if (result.chunks.length > 100) {
-        console.warn(`⚠️ [RAG] Too many chunks (${result.chunks.length}), skipping document indexing`);
+      if (chunks.length === 0) {
+        console.warn('[RAG] No chunks produced from document');
+        return;
+      }
+
+      // Safety check
+      if (chunks.length > 500) {
+        console.warn(`[RAG] Too many chunks (${chunks.length}), skipping document indexing`);
         return;
       }
       
-      // Store embeddings and content in memory
-      result.chunks.forEach(chunk => {
-        this.VECTOR_STORE.set(chunk.id, chunk.embedding || []);
-        this.CHUNK_STORE.set(chunk.id, chunk.content);
-        console.log(`💾 [RAG] Stored chunk ${chunk.id} with embedding ${chunk.embedding?.length || 0} dimensions`);
-      });
+      // Embed all chunks via OpenAI API in batches of 100
+      const BATCH_SIZE = 100;
+      for (let i = 0; i < chunks.length; i += BATCH_SIZE) {
+        const batch = chunks.slice(i, i + BATCH_SIZE);
+        const texts = batch.map(c => c.content);
+        const embeddings = await EmbeddingService.embedBatch(texts);
+        
+        batch.forEach((chunk, idx) => {
+          this.VECTOR_STORE.set(chunk.id, embeddings[idx]);
+          this.CHUNK_STORE.set(chunk.id, chunk.content);
+        });
+      }
       
-      console.log(`✅ [RAG] Document indexed: ${result.stats.totalChunks} chunks stored`);
-      console.log(`📊 [RAG] Vector store size after indexing: ${this.VECTOR_STORE.size} chunks`);
+      console.log(`[RAG] Document indexed: ${chunks.length} chunks stored (vector store: ${this.VECTOR_STORE.size} total)`);
       
     } catch (error) {
-      console.error(`❌ [RAG] Failed to process document: ${error}`);
+      console.error(`[RAG] Failed to process document: ${error}`);
     }
   }
   /**
@@ -77,13 +98,12 @@ export class RAGService {
     documents: ProjectDocument[],
     settings: ProjectSettings
   ): Promise<RAGResult[]> {
-    console.log(`🔍 [RAG] Retrieving documents for query: "${query}"`);
-    console.log(`📚 [RAG] Available documents: ${documents.length}`);
-    console.log(`⚙️ [RAG] RAG enabled: ${settings.rag_enabled}`);
-    console.log(`� [RAG] Vector store size: ${this.VECTOR_STORE.size} chunks`);
-    
     if (!settings.rag_enabled || documents.length === 0) {
-      console.log('⏭️ [RAG] RAG disabled or no documents - returning empty results');
+      return [];
+    }
+
+    if (!EmbeddingService.isAvailable()) {
+      console.warn('[RAG] Browser RAG unavailable — no OpenAI API key');
       return [];
     }
 
@@ -92,29 +112,23 @@ export class RAGService {
     for (const doc of documents) {
       const chunks = await this.getDocumentChunks(doc.doc_id);
       chunks.forEach(chunk => allChunks.push({ chunk, doc }));
-      console.log(`📚 [RAG] Document ${doc.filename}: ${chunks.length} chunks available`);
     }
 
     if (allChunks.length === 0) {
-      console.log('⚠️ [RAG] No indexed chunks found');
+      console.log('[RAG] No indexed chunks found');
       return [];
     }
 
-    console.log(`🔍 [RAG] Total chunks to search: ${allChunks.length}`);
-
-    // Generate query embedding
-    const queryEmbedding = this.generateQueryEmbedding(query);
+    // Generate query embedding via OpenAI API
+    const queryEmbedding = await EmbeddingService.embedText(query);
     
     // Calculate similarities and get top results
     const results: RAGResult[] = [];
     for (const { chunk, doc } of allChunks) {
       const chunkEmbedding = this.VECTOR_STORE.get(chunk.id);
-      if (!chunkEmbedding) {
-        console.warn(`⚠️ [RAG] No embedding found for chunk ${chunk.id}`);
-        continue;
-      }
+      if (!chunkEmbedding || chunkEmbedding.length === 0) continue;
       
-      const similarity = this.calculateSimilarity(queryEmbedding, chunkEmbedding);
+      const similarity = EmbeddingService.cosineSimilarity(queryEmbedding, chunkEmbedding);
       
       if (similarity >= (settings.similarity_threshold || 0.1)) {
         results.push({
@@ -131,11 +145,7 @@ export class RAGService {
     results.sort((a, b) => b.score - a.score);
     const topResults = results.slice(0, settings.top_n || 5);
     
-    console.log(`📊 [RAG] Retrieved ${topResults.length} relevant chunks from ${allChunks.length} total`);
-    topResults.forEach((result, index) => {
-      console.log(`   🎯 [RAG] Result ${index + 1}: score=${result.score.toFixed(3)}, doc="${result.filename}", chunk="${result.chunkId}"`);
-      console.log(`   📄 [RAG] Content preview: "${result.content.substring(0, 100)}..."`);
-    });
+    console.log(`[RAG] Retrieved ${topResults.length} relevant chunks from ${allChunks.length} total`);
 
     return topResults;
   }
@@ -163,6 +173,16 @@ export class RAGService {
     documents: ProjectDocument[],
     settings: ProjectSettings
   ): Promise<RAGContext> {
+    if (!EmbeddingService.isAvailable()) {
+      return {
+        query,
+        results: [],
+        context: '',
+        unavailable: true,
+        unavailableReason: 'Configure an OpenAI API key to enable document search in browser mode.',
+      };
+    }
+
     const results = await this.retrieveDocuments(query, documents, settings);
     const context = this.buildContext(results);
     
@@ -221,46 +241,6 @@ export class RAGService {
       console.error(' [RAG] Error reading document content:', error);
       return `Content from ${doc.filename} (error: ${error})`;
     }
-  }
-
-  /**
-   * Calculate relevance score (simple implementation)
-   * In a real implementation, this would use vector similarity
-   */
-  private static calculateRelevanceScore(
-    query: string,
-    content: string,
-    doc: ProjectDocument
-  ): number {
-    const queryTerms = query.toLowerCase().split(/\s+/).filter(term => term.length > 2);
-    const contentLower = content.toLowerCase();
-    
-    let score = 0;
-    let totalTerms = queryTerms.length;
-
-    if (totalTerms === 0) return 0;
-
-    // Basic keyword matching
-    for (const term of queryTerms) {
-      if (contentLower.includes(term)) {
-        score += 1;
-        
-        // Boost score for exact phrase matches
-        if (contentLower.includes(query.toLowerCase())) {
-          score += 2;
-        }
-      }
-    }
-
-    // Boost score for pinned documents
-    if (doc.pinned) {
-      score *= 1.5;
-    }
-
-    // Normalize score
-    const normalizedScore = score / (totalTerms * 3); // Max possible score is 3 per term
-    
-    return Math.min(normalizedScore, 1.0);
   }
 
   /**
@@ -325,7 +305,7 @@ export class RAGService {
       console.log(`📚 [RAG] Available chunk IDs in vector store:`, Array.from(this.VECTOR_STORE.keys()));
       
       // Simple linear search through VECTOR_STORE
-      for (const [key, embedding] of this.VECTOR_STORE.entries()) {
+      for (const [key] of this.VECTOR_STORE.entries()) {
         if (key.includes(documentId)) {
           console.log(`📚 [RAG] Found matching chunk: ${key}`);
           
@@ -348,50 +328,4 @@ export class RAGService {
       return chunks.sort((a, b) => a.start_index - b.start_index);
     }
 
-  /**
-   * Generate simple mock embeddings for query
-   */
-  private static generateQueryEmbedding(query: string): number[] {
-    console.log(`🔢 [RAG] Generating query embedding for: "${query}"`);
-    
-    // Simple hash-based embedding for demo
-    const embedding = new Array(128).fill(0).map((_, i) => {
-      const charCode = query.charCodeAt(i % query.length) || 0;
-      return (charCode / 255) * Math.sin(i * 0.1) + Math.cos(i * 0.1);
-    });
-    
-    console.log(`🔢 [RAG] Generated query embedding: ${embedding.length} dimensions`);
-    return embedding;
-  }
-  
-  /**
-   * Calculate similarity between query and chunks
-   */
-  private static calculateSimilarity(queryEmbedding: number[], chunkEmbedding: number[]): number {
-    if (queryEmbedding.length !== chunkEmbedding.length) {
-      return 0;
-    }
-    
-    // Simple cosine similarity
-    let dotProduct = 0;
-    for (let i = 0; i < queryEmbedding.length; i++) {
-      dotProduct += queryEmbedding[i] * chunkEmbedding[i];
-    }
-    
-    let queryMagnitude = 0;
-    let chunkMagnitude = 0;
-    for (let i = 0; i < queryEmbedding.length; i++) {
-      queryMagnitude += queryEmbedding[i] * queryEmbedding[i];
-      chunkMagnitude += chunkEmbedding[i] * chunkEmbedding[i];
-    }
-    
-    queryMagnitude = Math.sqrt(queryMagnitude);
-    chunkMagnitude = Math.sqrt(chunkMagnitude);
-    
-    if (queryMagnitude === 0 || chunkMagnitude === 0) {
-      return 0;
-    }
-    
-    return dotProduct / (queryMagnitude * chunkMagnitude);
-  }
 }

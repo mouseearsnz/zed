@@ -5,8 +5,8 @@ import { useApiKeys } from '../hooks/useApiKeys';
 import { usePrivacyScrubber } from '../hooks/usePrivacyScrubber';
 import { Attachment } from '../services/ExtractorRegistry';
 import { ModelFactoryV2 } from '../services/model-factory-v2';
-import { RAGService } from '../services/RAGService';
-import { TauriRAGService } from '../services/TauriRAGService';
+import { AgenticRAGService } from '../services/AgenticRAGService';
+import { ConversationMemoryService } from '../services/ConversationMemoryService';
 import { PrivacyPreviewModal } from './privacy/PrivacyPreviewModal';
 import { logger } from '../utils/logger';
 import { isTauri, exportThreadCsv, exportProjectCsv } from '../services/tauri-backend';
@@ -310,38 +310,29 @@ export const ProjectChatArea: React.FC = () => {
         finalMessageContent = `${messageContent}\n\n${attachmentInfo}`;
       }
 
-      // Get RAG context if enabled
+      // Get RAG context if enabled (uses Agentic RAG for query decomposition)
       let ragContextText = '';
-      console.log('🔍 [RAG] Checking RAG conditions...');
-      console.log('🔍 [RAG] Project RAG enabled:', currentProject.rag_enabled);
-      console.log('🔍 [RAG] Documents count:', documents.length);
       
       if (currentProject.rag_enabled && documents.length > 0) {
-        console.log('✅ [RAG] RAG is enabled and documents exist, generating context...');
+        console.log('[RAG] Generating agentic RAG context...');
         
-        let ragContext;
-        if (isTauri()) {
-          // Use Rust ONNX embeddings + SQLite vector search
-          ragContext = await TauriRAGService.createRAGContext(
-            finalMessageContent,
-            currentProject.id,
-            currentProject
-          );
-        } else {
-          // Browser fallback: in-memory mock embeddings
-          ragContext = await RAGService.createRAGContext(
-            finalMessageContent,
-            documents,
-            currentProject
-          );
-        }
+        // AgenticRAGService handles query classification, decomposition,
+        // multi-pass retrieval, deduplication, and token-budget packing.
+        // It delegates to TauriRAGService (Rust) or RAGService (browser) internally.
+        const ragContext = await AgenticRAGService.createRAGContext(
+          finalMessageContent,
+          isTauri() ? currentProject.id : documents,
+          currentProject
+        );
         
         ragContextText = ragContext.context;
-        console.log('📝 [RAG] Generated context:', ragContextText);
         setRagContext(ragContextText);
-        console.log('✅ [RAG] RAG context set in state');
-      } else {
-        console.log('⏭️ [RAG] RAG not active - either disabled or no documents');
+        
+        if (ragContext.unavailable) {
+          console.warn('[RAG] RAG unavailable:', ragContext.unavailableReason);
+        } else {
+          console.log(`[RAG] Context generated: ${ragContext.results.length} sources, ${ragContextText.length} chars`);
+        }
       }
 
       // Create user message
@@ -407,6 +398,27 @@ export const ProjectChatArea: React.FC = () => {
       console.log('🤖 Adding AI message:', aiMessage);
       await addMessage(aiMessage.role, aiMessage.content, aiMessage.include_in_context);
       
+      // P3: Cross-session memory — index conversation summary after enough messages
+      if (currentProject.rag_enabled && currentThread) {
+        try {
+          const memMessages = [
+            ...(messages || []).map((m: any) => ({ role: m.role, content: m.content })),
+            { role: 'user' as const, content: finalMessageContent },
+            { role: 'assistant' as const, content: aiMessage.content },
+          ];
+          if (ConversationMemoryService.shouldIndex(memMessages)) {
+            // Fire-and-forget: don't block the UI
+            ConversationMemoryService.indexConversationMemory(
+              currentProject.id,
+              currentThread.id,
+              memMessages,
+            ).catch((err: any) => console.warn('[ConversationMemory] Indexing failed:', err));
+          }
+        } catch (memErr) {
+          console.warn('[ConversationMemory] Error checking/indexing:', memErr);
+        }
+      }
+
       // Clear attachments and RAG context (input already cleared at beginning)
       setAttachments([]);
       setRagContext('');

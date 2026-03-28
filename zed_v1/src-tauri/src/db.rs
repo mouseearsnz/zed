@@ -12,7 +12,7 @@ pub enum DbError {
 }
 
 /// Current schema version. Bump this when adding new migrations.
-const CURRENT_VERSION: u32 = 2;
+const CURRENT_VERSION: u32 = 3;
 
 /// Open (or create) the database at `path` and run any pending migrations.
 pub fn open_and_migrate(path: &Path) -> Result<Connection, DbError> {
@@ -51,6 +51,10 @@ pub fn migrate(conn: &Connection) -> Result<(), DbError> {
 
     if current < 2 {
         apply_v2(conn)?;
+    }
+
+    if current < 3 {
+        apply_v3(conn)?;
     }
 
     Ok(())
@@ -177,6 +181,47 @@ fn apply_v2(conn: &Connection) -> Result<(), DbError> {
     Ok(())
 }
 
+/// V3: Add FTS5 virtual table for hybrid keyword+semantic search.
+fn apply_v3(conn: &Connection) -> Result<(), DbError> {
+    conn.execute_batch(
+        "
+        CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
+            content,
+            content='chunks',
+            content_rowid='rowid'
+        );
+
+        -- Triggers to keep FTS index in sync with chunks table
+        CREATE TRIGGER IF NOT EXISTS chunks_ai AFTER INSERT ON chunks BEGIN
+            INSERT INTO chunks_fts(rowid, content) VALUES (new.rowid, new.content);
+        END;
+
+        CREATE TRIGGER IF NOT EXISTS chunks_ad AFTER DELETE ON chunks BEGIN
+            INSERT INTO chunks_fts(chunks_fts, rowid, content) VALUES('delete', old.rowid, old.content);
+        END;
+
+        CREATE TRIGGER IF NOT EXISTS chunks_au AFTER UPDATE ON chunks BEGIN
+            INSERT INTO chunks_fts(chunks_fts, rowid, content) VALUES('delete', old.rowid, old.content);
+            INSERT INTO chunks_fts(rowid, content) VALUES (new.rowid, new.content);
+        END;
+
+        -- Backfill existing chunks into FTS index
+        INSERT INTO chunks_fts(rowid, content) SELECT rowid, content FROM chunks;
+
+        -- Add rag_token_budget column to projects settings support
+        -- (token budget is stored in the JSON settings blob, no DDL needed)
+        "
+    )?;
+
+    let now = chrono::Utc::now().timestamp();
+    conn.execute(
+        "INSERT INTO schema_version (version, applied_at) VALUES (?1, ?2)",
+        params![3_i64, now],
+    )?;
+
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -220,7 +265,7 @@ mod tests {
         let version: u32 = conn
             .query_row("SELECT MAX(version) FROM schema_version", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 2);
+        assert_eq!(version, 3);
     }
 
     #[test]

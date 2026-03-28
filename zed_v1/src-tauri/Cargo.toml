@@ -27,7 +27,7 @@ tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-rusqlite = { version = "0.31", features = ["bundled", "backup"] }
+rusqlite = { version = "0.31", features = ["bundled", "backup"] }  # FTS5 is included in bundled SQLite
 keyring = "2"
 aes-gcm = "0.10"
 rand = "0.8"

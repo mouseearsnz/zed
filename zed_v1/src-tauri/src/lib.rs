@@ -101,10 +101,12 @@ pub fn run() {
             commands::set_doc_watched,
             commands::delete_document,
             commands::search_chunks,
+            commands::hybrid_search_chunks,
             commands::count_project_chunks,
             commands::check_rate_limit,
             commands::embed_query,
             commands::index_document,
+            commands::index_conversation_summary,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
