@@ -25,6 +25,7 @@ export const TopBarV2: React.FC = () => {
   
   const [isApiKeysModalOpen, setIsApiKeysModalOpen] = useState(false);
   const [isPrivacyModalOpen, setIsPrivacyModalOpen] = useState(false);
+  const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
 
   useEffect(() => {
     // Refresh models when API keys modal closes
@@ -179,7 +180,11 @@ export const TopBarV2: React.FC = () => {
           </button>
           
           {/* Settings Button */}
-          <button className="p-2 text-slate-500 hover:text-slate-600 hover:bg-slate-100 rounded-md transition-colors">
+          <button
+            onClick={() => setIsSettingsModalOpen(true)}
+            className="p-2 text-slate-500 hover:text-slate-600 hover:bg-slate-100 rounded-md transition-colors"
+            title="Settings"
+          >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
@@ -215,6 +220,48 @@ export const TopBarV2: React.FC = () => {
         isOpen={isPrivacyModalOpen}
         onClose={() => setIsPrivacyModalOpen(false)}
       />
+
+      {isSettingsModalOpen && (
+        <div
+          className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center z-[9999]"
+          onClick={(e) => e.target === e.currentTarget && setIsSettingsModalOpen(false)}
+          onKeyDown={(e) => e.key === 'Escape' && setIsSettingsModalOpen(false)}
+        >
+          <div
+            className="bg-slate-50 rounded-lg shadow-2xl w-full max-w-5xl max-h-[90vh] overflow-y-auto mx-4 outline-none"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sticky top-0 z-10 flex items-center justify-between px-6 py-4 border-b border-gray-200 bg-white rounded-t-lg">
+              <div>
+                <h2 className="text-xl font-semibold text-gray-900">Settings</h2>
+                <p className="text-sm text-gray-600 mt-1">Privacy controls and provider configuration in one place.</p>
+              </div>
+              <button
+                onClick={() => setIsSettingsModalOpen(false)}
+                className="text-gray-400 hover:text-gray-600 transition-colors"
+              >
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div className="p-6 space-y-6">
+              <PrivacySettingsModal
+                isOpen={isSettingsModalOpen}
+                onClose={() => setIsSettingsModalOpen(false)}
+                embedded={true}
+              />
+
+              <ApiKeysModal
+                isOpen={isSettingsModalOpen}
+                onClose={() => setIsSettingsModalOpen(false)}
+                embedded={true}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 };

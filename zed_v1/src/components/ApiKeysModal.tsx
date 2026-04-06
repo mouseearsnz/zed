@@ -8,9 +8,10 @@ import { useProjectStorageContext } from '../contexts/ProjectStorageContext';
 interface ApiKeysModalProps {
   isOpen: boolean;
   onClose: () => void;
+  embedded?: boolean;
 }
 
-export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose }) => {
+export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose, embedded = false }) => {
   const { currentProject, updateProjectSettings } = useProjectStorageContext();
   const { apiKeys: hookApiKeys, updateApiKey: hookUpdateApiKey, validateKeyFormat: hookValidateKeyFormat, refreshKeys } = useApiKeys();
   const [apiKeys, setApiKeys] = useState<ApiKeysState>(hookApiKeys);
@@ -205,14 +206,12 @@ export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose }) =
 
   if (!isOpen) return null;
 
-  return (
-    <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center z-[9999]" onClick={(e) => e.target === e.currentTarget && onClose()}
-         onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-      <div ref={modalRef} className="bg-white rounded-lg shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto outline-none" 
-           onClick={(e) => e.stopPropagation()}>
-        <div className="p-6 border-b border-gray-200">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xl font-semibold text-gray-900">API Keys Configuration</h2>
+  const content = (
+    <>
+      <div className="p-6 border-b border-gray-200">
+        <div className="flex items-center justify-between">
+          <h2 className="text-xl font-semibold text-gray-900">API Keys Configuration</h2>
+          {!embedded && (
             <button
               onClick={onClose}
               className="text-gray-400 hover:text-gray-600 transition-colors"
@@ -221,140 +220,158 @@ export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose }) =
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>
-          </div>
-          <p className="text-sm text-gray-600 mt-2">
-            Configure your API keys for AI providers. Keys are stored locally and encrypted.
-            <span className="block text-amber-600 font-medium">
-              ⚠️ MVP: Using local encryption. TODO: Migrate to OS keychain in production.
-            </span>
-          </p>
+          )}
         </div>
+        <p className="text-sm text-gray-600 mt-2">
+          Configure your API keys for AI providers. Keys are stored locally and encrypted.
+          <span className="block text-amber-600 font-medium">
+            ⚠️ MVP: Using local encryption. TODO: Migrate to OS keychain in production.
+          </span>
+        </p>
+      </div>
 
-        <div className="p-6 space-y-6">
-          {(['openai', 'anthropic', 'google'] as ModelProvider[]).map(provider => {
-            const config = apiKeys[provider];
-            const isVisible = showKeys[provider];
-            const error = validationErrors[provider];
-            const models = getModelsForProvider(provider);
-            const isLoading = isLoadingModels[provider];
+      <div className="p-6 space-y-6">
+        {(['openai', 'anthropic', 'google'] as ModelProvider[]).map(provider => {
+          const config = apiKeys[provider];
+          const isVisible = showKeys[provider];
+          const error = validationErrors[provider];
+          const models = getModelsForProvider(provider);
+          const isLoading = isLoadingModels[provider];
 
-            return (
-              <div key={provider} className="border border-gray-200 rounded-lg p-4">
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center space-x-2">
-                    <h3 className="font-medium text-gray-900">{getProviderDisplayName(provider)}</h3>
-                    <span className="text-sm">
-                      {getStatusIcon(config.isConfigured)} {getStatusText(config.isConfigured)}
-                    </span>
-                  </div>
+          return (
+            <div key={provider} className="border border-gray-200 rounded-lg p-4">
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center space-x-2">
+                  <h3 className="font-medium text-gray-900">{getProviderDisplayName(provider)}</h3>
+                  <span className="text-sm">
+                    {getStatusIcon(config.isConfigured)} {getStatusText(config.isConfigured)}
+                  </span>
+                </div>
+                {config.key && (
+                  <button
+                    onClick={() => toggleKeyVisibility(provider)}
+                    className="text-sm text-gray-500 hover:text-gray-700 transition-colors"
+                  >
+                    {isVisible ? 'Hide' : 'Show'}
+                  </button>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <div className="relative">
+                  <input
+                    type={isVisible ? 'text' : 'password'}
+                    value={config.key}
+                    onChange={(e) => handleKeyChange(provider, e.target.value)}
+                    placeholder={`Enter ${getProviderDisplayName(provider)} API key...`}
+                    className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                      error ? 'border-red-300' : 'border-gray-300'
+                    }`}
+                  />
                   {config.key && (
                     <button
-                      onClick={() => toggleKeyVisibility(provider)}
-                      className="text-sm text-gray-500 hover:text-gray-700 transition-colors"
+                      onClick={() => handleClear(provider)}
+                      className="absolute right-2 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
                     >
-                      {isVisible ? 'Hide' : 'Show'}
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                      </svg>
                     </button>
                   )}
                 </div>
 
-                <div className="space-y-2">
-                  <div className="relative">
-                    <input
-                      type={isVisible ? 'text' : 'password'}
-                      value={config.key}
-                      onChange={(e) => handleKeyChange(provider, e.target.value)}
-                      placeholder={`Enter ${getProviderDisplayName(provider)} API key...`}
-                      className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                        error ? 'border-red-300' : 'border-gray-300'
-                      }`}
-                    />
-                    {config.key && (
-                      <button
-                        onClick={() => handleClear(provider)}
-                        className="absolute right-2 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                      >
-                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                        </svg>
-                      </button>
-                    )}
-                  </div>
+                {error && (
+                  <p className="text-sm text-red-600">{error}</p>
+                )}
 
-                  {error && (
-                    <p className="text-sm text-red-600">{error}</p>
-                  )}
-
-                  {/* Available Models Section */}
-                  {models.length > 0 && (
-                    <div className="mt-3 p-3 bg-gray-50 rounded-md">
-                      <div className="flex items-center justify-between mb-2">
-                        <h4 className="text-sm font-medium text-gray-700">Available Models ({models.length})</h4>
-                        <span className="text-xs text-green-600 bg-green-100 px-2 py-1 rounded">
-                          ✓ API Key Valid
-                        </span>
-                      </div>
-                      <p className="text-xs text-gray-500 mb-2">Click any model to select it for your chat</p>
-                      <div className="max-h-32 overflow-y-auto">
-                        <div className="space-y-1">
-                          {models.map((model) => (
-                            <div 
-                              key={model.id} 
-                              onClick={() => handleModelSelect(model)}
-                              className={`text-xs font-mono px-2 py-1 rounded border cursor-pointer transition-all ${
-                                selectedModel?.id === model.id 
-                                  ? 'bg-blue-100 border-blue-300 text-blue-700' 
-                                  : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50 hover:border-gray-300'
-                              }`}
-                            >
-                              {model.name}
-                              {model.isDefault && (
-                                <span className="ml-2 text-blue-600 font-medium">(Default)</span>
-                              )}
-                              {selectedModel?.id === model.id && (
-                                <span className="ml-2 text-green-600">✓ Selected</span>
-                              )}
-                            </div>
-                          ))}
-                        </div>
+                {models.length > 0 && (
+                  <div className="mt-3 p-3 bg-gray-50 rounded-md">
+                    <div className="flex items-center justify-between mb-2">
+                      <h4 className="text-sm font-medium text-gray-700">Available Models ({models.length})</h4>
+                      <span className="text-xs text-green-600 bg-green-100 px-2 py-1 rounded">
+                        ✓ API Key Valid
+                      </span>
+                    </div>
+                    <p className="text-xs text-gray-500 mb-2">Click any model to select it for your chat</p>
+                    <div className="max-h-32 overflow-y-auto">
+                      <div className="space-y-1">
+                        {models.map((model) => (
+                          <div
+                            key={model.id}
+                            onClick={() => handleModelSelect(model)}
+                            className={`text-xs font-mono px-2 py-1 rounded border cursor-pointer transition-all ${
+                              selectedModel?.id === model.id
+                                ? 'bg-blue-100 border-blue-300 text-blue-700'
+                                : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50 hover:border-gray-300'
+                            }`}
+                          >
+                            {model.name}
+                            {model.isDefault && (
+                              <span className="ml-2 text-blue-600 font-medium">(Default)</span>
+                            )}
+                            {selectedModel?.id === model.id && (
+                              <span className="ml-2 text-green-600">✓ Selected</span>
+                            )}
+                          </div>
+                        ))}
                       </div>
                     </div>
-                  )}
-
-                  {/* Loading State */}
-                  {isLoading && (
-                    <div className="mt-3 p-3 bg-blue-50 rounded-md">
-                      <div className="flex items-center space-x-2">
-                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
-                        <span className="text-sm text-blue-600">Fetching available models...</span>
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="text-xs text-gray-500">
-                    {provider === 'openai' && 'Get your API key from platform.openai.com'}
-                    {provider === 'anthropic' && 'Get your API key from console.anthropic.com'}
-                    {provider === 'google' && 'Get your API key from console.cloud.google.com'}
                   </div>
+                )}
+
+                {isLoading && (
+                  <div className="mt-3 p-3 bg-blue-50 rounded-md">
+                    <div className="flex items-center space-x-2">
+                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
+                      <span className="text-sm text-blue-600">Fetching available models...</span>
+                    </div>
+                  </div>
+                )}
+
+                <div className="text-xs text-gray-500">
+                  {provider === 'openai' && 'Get your API key from platform.openai.com'}
+                  {provider === 'anthropic' && 'Get your API key from console.anthropic.com'}
+                  {provider === 'google' && 'Get your API key from console.cloud.google.com'}
                 </div>
               </div>
-            );
-          })}
-        </div>
+            </div>
+          );
+        })}
+      </div>
 
-        <div className="p-6 border-t border-gray-200 flex justify-end space-x-3">
+      <div className="p-6 border-t border-gray-200 flex justify-end space-x-3">
+        {!embedded && (
           <button
             onClick={onClose}
             className="px-4 py-2 text-gray-700 border border-gray-300 rounded-md hover:bg-gray-50 transition-colors"
           >
             Cancel
           </button>
-          <button
-            onClick={handleSave}
-            className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
-          >
-            Save Keys
-          </button>
-        </div>
+        )}
+        <button
+          onClick={handleSave}
+          className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
+        >
+          Save Keys
+        </button>
+      </div>
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <div className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden">
+        {content}
+      </div>
+    );
+  }
+
+  return (
+    <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center z-[9999]" onClick={(e) => e.target === e.currentTarget && onClose()}
+         onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      <div ref={modalRef} className="bg-white rounded-lg shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto outline-none" 
+           onClick={(e) => e.stopPropagation()}>
+        {content}
       </div>
     </div>
   );
