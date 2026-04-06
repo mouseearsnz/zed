@@ -82,6 +82,7 @@ export const ProjectSidebar: React.FC = () => {
     isLoading,
     createProject,
     selectProject,
+    renameProject,
     updateProjectSettings,
     createThread,
     selectThread,
@@ -525,10 +526,11 @@ export const ProjectSidebar: React.FC = () => {
 
       {/* ═══ Modals ═══ */}
 
-      {/* Project Settings Modal (unchanged) */}
+      {/* Project Settings Modal */}
       <ProjectSettings
         project={currentProject}
         onUpdateSettings={updateProjectSettings}
+        onRenameProject={renameProject}
         onClose={() => setShowProjectSettings(false)}
         isOpen={showProjectSettings}
       />

@@ -112,6 +112,21 @@ export class ProjectsDatabaseBrowser {
     return threads.filter(t => t.project_id === projectId);
   }
 
+  async renameThread(threadId: string, newName: string): Promise<void> {
+    const threads = this.getAllThreadsSync();
+    const index = threads.findIndex(t => t.id === threadId);
+    
+    if (index !== -1) {
+      threads[index] = {
+        ...threads[index],
+        name: newName,
+        slug: this.generateSlug(newName),
+        updated_at: Date.now()
+      };
+      localStorage.setItem(ProjectsDatabaseBrowser.THREADS_KEY, JSON.stringify(threads));
+    }
+  }
+
   async deleteThread(threadId: string): Promise<void> {
     const threads = this.getAllThreadsSync().filter(t => t.id !== threadId);
     localStorage.setItem(ProjectsDatabaseBrowser.THREADS_KEY, JSON.stringify(threads));

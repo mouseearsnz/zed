@@ -50,9 +50,7 @@ export class ProjectService {
   }
 
   async renameThread(threadId: string, newName: string): Promise<void> {
-    // For browser storage, this is a placeholder implementation
-    // In a full implementation, we would update the thread in localStorage
-    console.log(`Renaming thread ${threadId} to ${newName} - not yet implemented in browser version`);
+    return this.db.renameThread(threadId, newName);
   }
 
   async deleteThread(threadId: string): Promise<void> {

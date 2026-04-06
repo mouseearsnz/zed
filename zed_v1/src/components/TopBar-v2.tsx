@@ -8,6 +8,7 @@ import { useApiKeys } from '../hooks/useApiKeys';
 import { useModelSelection } from '../hooks/useModelSelection';
 import { useProjectStorageContext } from '../contexts/ProjectStorageContext';
 import { useAuth } from '../contexts/AuthContext';
+import logo from '../assets/logo.png';
 
 export const TopBarV2: React.FC = () => {
   const { currentChat } = useChatContext();
@@ -118,8 +119,8 @@ export const TopBarV2: React.FC = () => {
     <>
       <div className="h-16 bg-white/70 backdrop-blur-sm border-b border-gray-200 flex items-center justify-between px-6">
         <div className="flex items-center space-x-4">
+          <img src={logo} alt="Xed Logo" className="h-8 w-8" />
           <h1 className="text-xl font-semibold text-slate-600">Xed</h1>
-          <div className="text-sm text-slate-500">v1 MVP</div>
         </div>
         
         <div className="flex items-center space-x-4">

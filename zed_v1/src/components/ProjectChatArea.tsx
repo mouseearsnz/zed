@@ -7,6 +7,7 @@ import { Attachment } from '../services/ExtractorRegistry';
 import { ModelFactoryV2 } from '../services/model-factory-v2';
 import { AgenticRAGService } from '../services/AgenticRAGService';
 import { ConversationMemoryService } from '../services/ConversationMemoryService';
+import { isDefaultName, generateThreadTitle } from '../services/ThreadAutoNamer';
 import { PrivacyPreviewModal } from './privacy/PrivacyPreviewModal';
 import { logger } from '../utils/logger';
 import { isTauri, exportThreadCsv, exportProjectCsv } from '../services/tauri-backend';
@@ -30,7 +31,7 @@ export const ProjectChatArea: React.FC = () => {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const renderCount = useRef(0);
   
-  const { currentProject, currentThread, messages, addMessage, documents } = useProjectStorageContext();
+  const { currentProject, currentThread, messages, addMessage, renameThread, documents } = useProjectStorageContext();
   const { isConfigured, getApiKey } = useApiKeys();
   const { isReadOnly } = useEntitlement();
   
@@ -398,6 +399,20 @@ export const ProjectChatArea: React.FC = () => {
       console.log('🤖 Adding AI message:', aiMessage);
       await addMessage(aiMessage.role, aiMessage.content, aiMessage.include_in_context);
       
+      // Auto-name thread after the first assistant reply if it still has a default name
+      if (currentThread && isDefaultName(currentThread.name) && messages.length === 0) {
+        const provider = currentProject.chat_provider as ModelProvider;
+        const apiKey = getApiKey(provider);
+        generateThreadTitle(finalMessageContent, aiMessage.content, provider, apiKey, currentProject.chat_model)
+          .then((title) => {
+            if (title) {
+              console.log('[AutoName] Renaming thread to:', title);
+              renameThread(currentThread.id, title);
+            }
+          })
+          .catch((err) => console.warn('[AutoName] Failed to generate thread title:', err));
+      }
+
       // P3: Cross-session memory — index conversation summary after enough messages
       if (currentProject.rag_enabled && currentThread) {
         try {

@@ -87,9 +87,8 @@ export class TauriProjectService {
     return backend.createThread(projectId, name);
   }
 
-  async renameThread(_threadId: string, _newName: string): Promise<void> {
-    // TODO: add rename_thread Rust command
-    console.warn('renameThread not yet implemented in Tauri backend');
+  async renameThread(threadId: string, newName: string): Promise<void> {
+    return backend.renameThread(threadId, newName);
   }
 
   async deleteThread(threadId: string): Promise<void> {

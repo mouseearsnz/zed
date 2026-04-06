@@ -6,6 +6,7 @@ import { useApiKeys } from '../hooks/useApiKeys';
 interface ProjectSettingsProps {
   project: Project | null;
   onUpdateSettings: (projectId: string, settings: Partial<ProjectSettingsType>) => Promise<void>;
+  onRenameProject: (projectId: string, name: string) => Promise<void>;
   onClose: () => void;
   isOpen: boolean;
 }
@@ -30,14 +31,17 @@ const VECTOR_SEARCH_MODES = [
 export const ProjectSettings: React.FC<ProjectSettingsProps> = ({
   project,
   onUpdateSettings,
+  onRenameProject,
   onClose,
   isOpen,
 }) => {
   const [settings, setSettings] = useState<ProjectSettingsType>({
     rag_enabled: false,
   });
+  const [projectName, setProjectName] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
+  const [hasNameChange, setHasNameChange] = useState(false);
   
   // Use dynamic model fetching
   const { getModelsForProvider, isLoadingModels } = useModelSelection();
@@ -56,7 +60,9 @@ export const ProjectSettings: React.FC<ProjectSettingsProps> = ({
         top_n: project.top_n,
         vector_search_mode: project.vector_search_mode,
       });
+      setProjectName(project.name);
       setHasChanges(false);
+      setHasNameChange(false);
     }
   }, [project]);
 
@@ -73,11 +79,21 @@ export const ProjectSettings: React.FC<ProjectSettingsProps> = ({
 
     try {
       setIsSaving(true);
-      await onUpdateSettings(project.id, settings);
-      console.log('✅ [RAG] Project settings saved successfully');
+      
+      if (hasNameChange && projectName.trim() !== project.name) {
+        await onRenameProject(project.id, projectName.trim());
+        console.log('✅ Project name updated successfully');
+      }
+      
+      if (hasChanges) {
+        await onUpdateSettings(project.id, settings);
+        console.log('✅ [RAG] Project settings saved successfully');
+      }
+      
       setHasChanges(false);
+      setHasNameChange(false);
     } catch (error) {
-      console.error('❌ [RAG] Failed to update project settings:', error);
+      console.error('❌ Failed to update project:', error);
     } finally {
       setIsSaving(false);
     }
@@ -110,6 +126,26 @@ export const ProjectSettings: React.FC<ProjectSettingsProps> = ({
         </div>
 
         <div className="p-6 space-y-6">
+          {/* Project Name */}
+          <div>
+            <h3 className="text-md font-medium text-gray-900 mb-4">Project Information</h3>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Project Name
+              </label>
+              <input
+                type="text"
+                value={projectName}
+                onChange={(e) => {
+                  setProjectName(e.target.value);
+                  setHasNameChange(true);
+                }}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500"
+                placeholder="Enter project name..."
+              />
+            </div>
+          </div>
+
           {/* Chat Settings */}
           <div>
             <h3 className="text-md font-medium text-gray-900 mb-4">Chat Settings</h3>
@@ -287,7 +323,7 @@ export const ProjectSettings: React.FC<ProjectSettingsProps> = ({
         <div className="sticky bottom-0 bg-white border-t border-gray-200 px-6 py-4">
           <div className="flex items-center justify-between">
             <div className="text-sm text-gray-500">
-              {hasChanges ? 'You have unsaved changes' : 'All changes saved'}
+              {(hasChanges || hasNameChange) ? 'You have unsaved changes' : 'All changes saved'}
             </div>
             <div className="flex gap-3">
               <button
@@ -298,7 +334,7 @@ export const ProjectSettings: React.FC<ProjectSettingsProps> = ({
               </button>
               <button
                 onClick={handleSave}
-                disabled={!hasChanges || isSaving}
+                disabled={(!hasChanges && !hasNameChange) || isSaving}
                 className="px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isSaving ? 'Saving...' : 'Save Changes'}

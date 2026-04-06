@@ -360,6 +360,25 @@ export class ProjectsDatabase {
     });
   }
 
+  async renameThread(threadId: string, newName: string): Promise<void> {
+    const now = Date.now();
+    const newSlug = this.generateSlug(newName);
+    
+    return new Promise((resolve, reject) => {
+      this.db.run(
+        'UPDATE project_threads SET name = ?, slug = ?, updated_at = ? WHERE id = ?',
+        [newName, newSlug, now, threadId],
+        (err) => {
+          if (err) {
+            reject(err);
+          } else {
+            resolve();
+          }
+        }
+      );
+    });
+  }
+
   async deleteThread(threadId: string): Promise<void> {
     return new Promise((resolve, reject) => {
       this.db.run('DELETE FROM project_threads WHERE id = ?', [threadId], (err) => {

@@ -10,9 +10,10 @@ import { ScrubberResult } from '../privacy/types';
 import { Attachment, AttachmentStatus, isSupportedFileType, MAX_FILE_SIZE, AttachmentExtractResult } from '../types/attachments';
 import { ExtractorRegistry } from '../services/ExtractorRegistry';
 import { AttachmentStorage, AttachmentSettings } from '../storage/attachment-storage';
+import { isDefaultName, generateThreadTitle } from '../services/ThreadAutoNamer';
 
 export const ChatAreaV2: React.FC = () => {
-  const { currentChat, addMessage, createNewChat, selectChat, updateModelProvider, isLoading, chats, updateMessage } = useChatContext();
+  const { currentChat, addMessage, createNewChat, selectChat, updateModelProvider, updateChatTitle, isLoading, chats, updateMessage } = useChatContext();
   const { isConfigured, getApiKey } = useApiKeys();
   const {
     isScrubbing,
@@ -514,6 +515,19 @@ export const ChatAreaV2: React.FC = () => {
       setErrorMessage('');
       // Clear attachment tracking since message was sent
       setCurrentScrubberAttachmentId(null);
+
+      // Auto-name chat after the first assistant reply if it still has a default title
+      if (currentChat && isDefaultName(currentChat.title) && currentChat.messages.length === 0) {
+        const apiKey = getApiKey(currentChat.modelProvider);
+        generateThreadTitle(scrubberResult.sanitised, response, currentChat.modelProvider, apiKey, currentChat.modelName)
+          .then((title) => {
+            if (title) {
+              console.log('[AutoName] Renaming chat to:', title);
+              updateChatTitle(currentChat.id, title);
+            }
+          })
+          .catch((err) => console.warn('[AutoName] Failed to generate chat title:', err));
+      }
     } catch (error) {
       console.error('Error sending message:', error);
       setErrorMessage('Failed to send message. Please try again.');

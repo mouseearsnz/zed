@@ -4,6 +4,7 @@
 
 import React, { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
+import logo from '../assets/logo.png';
 
 export const LoginScreen: React.FC = () => {
   const { signIn, signUp, isLoading, error: authError } = useAuth();
@@ -69,7 +70,10 @@ export const LoginScreen: React.FC = () => {
         {/* Logo / Title */}
         <div className="text-center mb-8">
           <h1 className="text-3xl font-semibold text-slate-700">Xed</h1>
-          <p className="text-sm text-slate-400 mt-1">Local-first AI workspace</p>
+          <div className="flex justify-center mt-4">
+            <img src={logo} alt="Xed Logo" className="h-16 w-16" />
+          </div>
+          <p className="text-sm text-slate-400 mt-4">Local-first AI workspace</p>
         </div>
 
         {/* Card */}

@@ -88,6 +88,10 @@ export async function listThreads(projectId: string): Promise<ProjectThread[]> {
   return invoke<ProjectThread[]>('list_threads', { projectId });
 }
 
+export async function renameThread(threadId: string, newName: string): Promise<void> {
+  return invoke('rename_thread', { threadId, newName });
+}
+
 export async function deleteThread(threadId: string): Promise<void> {
   return invoke('delete_thread', { threadId });
 }
