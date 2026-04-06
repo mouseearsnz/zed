@@ -13,7 +13,7 @@ interface ApiKeysModalProps {
 
 export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose, embedded = false }) => {
   const { currentProject, updateProjectSettings } = useProjectStorageContext();
-  const { apiKeys: hookApiKeys, updateApiKey: hookUpdateApiKey, validateKeyFormat: hookValidateKeyFormat, refreshKeys } = useApiKeys();
+  const { apiKeys: hookApiKeys, updateApiKey: hookUpdateApiKey, clearApiKey: hookClearApiKey, validateKeyFormat: hookValidateKeyFormat, refreshKeys } = useApiKeys();
   const [apiKeys, setApiKeys] = useState<ApiKeysState>(hookApiKeys);
   const [showKeys, setShowKeys] = useState<Record<ModelProvider, boolean>>({
     openai: false,
@@ -126,6 +126,8 @@ export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose, emb
       },
     }));
 
+    hookUpdateApiKey(provider, value);
+
     // Fetch models if we have a valid API key
     if (trimmedValue.length > 0 && error === '') {
       await fetchModelsForProvider(provider, trimmedValue);
@@ -155,22 +157,6 @@ export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose, emb
     setTimeout(() => onClose(), 500);
   };
 
-  const handleSave = () => {
-    // Check for validation errors
-    const hasErrors = Object.values(validationErrors).some(error => error.length > 0);
-    if (hasErrors) {
-      alert('Please fix validation errors before saving');
-      return;
-    }
-
-    // Save all keys via the hook (Tauri-aware: OS keychain or localStorage)
-    Object.entries(apiKeys).forEach(([provider, config]) => {
-      hookUpdateApiKey(provider as ModelProvider, config.key);
-    });
-
-    onClose();
-  };
-
   const handleClear = (provider: ModelProvider) => {
     setApiKeys(prev => ({
       ...prev,
@@ -182,6 +168,8 @@ export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose, emb
       },
     }));
     setValidationErrors(prev => ({ ...prev, [provider]: '' }));
+    hookClearApiKey(provider);
+    clearModelsForProvider(provider);
   };
 
   const toggleKeyVisibility = (provider: ModelProvider) => {
@@ -226,6 +214,9 @@ export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose, emb
           Configure your API keys for AI providers. Keys are stored locally and encrypted.
           <span className="block text-amber-600 font-medium">
             ⚠️ MVP: Using local encryption. TODO: Migrate to OS keychain in production.
+          </span>
+          <span className="block text-green-600 font-medium mt-1">
+            Changes save automatically.
           </span>
         </p>
       </div>
@@ -345,15 +336,9 @@ export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose, emb
             onClick={onClose}
             className="px-4 py-2 text-gray-700 border border-gray-300 rounded-md hover:bg-gray-50 transition-colors"
           >
-            Cancel
+            Done
           </button>
         )}
-        <button
-          onClick={handleSave}
-          className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
-        >
-          Save Keys
-        </button>
       </div>
     </>
   );
