@@ -10,8 +10,30 @@ export interface CustomPhraseRule {
   phrase: string;
   matchType: MatchType; // default "ci"
   enabled: boolean;
+  color?: string;     // candy palette key, e.g. 'green', 'coral'
   createdAt: string;
   updatedAt: string;
+}
+
+export const CANDY_COLORS = [
+  { id: 'pink',     label: 'Pink',     bg: '#fce7f3', border: '#fbcfe8', text: '#831843' },
+  { id: 'rose',     label: 'Rose',     bg: '#ffe4e6', border: '#fecdd3', text: '#9f1239' },
+  { id: 'coral',    label: 'Coral',    bg: '#ffede5', border: '#fca5a5', text: '#c2410c' },
+  { id: 'peach',    label: 'Peach',    bg: '#ffedd5', border: '#fed7aa', text: '#9a3412' },
+  { id: 'yellow',   label: 'Yellow',   bg: '#fef9c3', border: '#fef08a', text: '#854d0e' },
+  { id: 'mint',     label: 'Mint',     bg: '#d1fae5', border: '#a7f3d0', text: '#065f46' },
+  { id: 'green',    label: 'Green',    bg: '#dcfce7', border: '#bbf7d0', text: '#166534' },
+  { id: 'cyan',     label: 'Cyan',     bg: '#cffafe', border: '#a5f3fc', text: '#155e75' },
+  { id: 'sky',      label: 'Sky',      bg: '#e0f2fe', border: '#bae6fd', text: '#075985' },
+  { id: 'blue',     label: 'Blue',     bg: '#dbeafe', border: '#bfdbfe', text: '#1e40af' },
+  { id: 'lavender', label: 'Lavender', bg: '#ede9fe', border: '#ddd6fe', text: '#6d28d9' },
+  { id: 'purple',   label: 'Purple',   bg: '#f3e8ff', border: '#e9d5ff', text: '#7e22ce' },
+] as const;
+
+export type CandyColorId = typeof CANDY_COLORS[number]['id'];
+
+export function getCandyColor(id?: string) {
+  return CANDY_COLORS.find(c => c.id === id) ?? CANDY_COLORS[0];
 }
 
 export type PrivacyType = 
@@ -43,6 +65,7 @@ export interface RedactionSpan {
   matchedText?: string; // Only included if includeMatchedTextInAudit is enabled
   tier: 1 | 2 | 3 | 4; // Privacy tier for color coding
   label: string; // Human-readable label for UI
+  customColor?: string; // Candy palette key for custom phrase rules
 }
 
 export interface ScrubberResult {

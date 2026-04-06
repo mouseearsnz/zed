@@ -1,5 +1,5 @@
 import React from 'react';
-import { RedactionSpan } from '../../privacy/types';
+import { RedactionSpan, getCandyColor } from '../../privacy/types';
 import './RedactionColors.css';
 
 interface RedactionHighlighterProps {
@@ -31,18 +31,21 @@ export function RedactionHighlighter({ text, spans, className = '' }: RedactionH
 
     // Add the redacted part with color-coded highlighting
     const originalText = text.substring(span.start, span.end);
+    const isCustom = span.customColor != null;
+    const candyColor = isCustom ? getCandyColor(span.customColor) : null;
     highlightedParts.push(
       <span
         key={`redaction-${span.start}`}
-        className={`privacy-redaction privacy-type-${span.type}`}
-        title={`${span.label} (Tier ${span.tier}): ${originalText}`}
+        className={isCustom ? 'privacy-redaction' : `privacy-redaction privacy-type-${span.type}`}
+        style={candyColor ? { background: candyColor.bg, borderColor: candyColor.border, color: candyColor.text } : undefined}
+        title={`${span.label}: ${originalText}`}
       >
         <span className="font-medium">{span.token}</span>
-        
+
         {/* Tooltip on hover */}
         <div className="privacy-tooltip">
           <div className="font-medium">{span.label}</div>
-          <div>Tier {span.tier}</div>
+          {!isCustom && <div>Tier {span.tier}</div>}
           <div>Original: {originalText}</div>
           <div className="absolute top-full left-1/2 transform -translate-x-1/2 -mt-1">
             <div className="border-4 border-transparent border-t-current"></div>

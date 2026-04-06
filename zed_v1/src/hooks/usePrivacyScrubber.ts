@@ -47,7 +47,7 @@ export function usePrivacyScrubber(): PrivacyScrubberState & PrivacyScrubberActi
           setState(prev => ({
             ...prev,
             scrubberResult: newResult,
-            showPreview: privacyScrubber.getSettings().previewBeforeSend && newResult.spans.length > 0
+            showPreview: prev.showPreview && privacyScrubber.getSettings().previewBeforeSend && newResult.spans.length > 0
           }));
           console.log('✅ Content re-scrubbed with new settings');
         } catch (error) {

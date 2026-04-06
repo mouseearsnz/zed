@@ -9,6 +9,11 @@ interface Match {
   type: PrivacyType;
   rawMatch: string;
   normalizedKey: string;
+  customLabel?: string;
+  customColor?: string;
+  matchedText?: string;
+  tier?: number;
+  label?: string;
 }
 
 export class PrivacyScrubber {
@@ -132,30 +137,25 @@ export class PrivacyScrubber {
       console.log('Custom blocklist phrases:', settings.customPhrases?.filter(p => p.listType === 'block' && p.enabled));
     }
 
-    // Also check custom blocklist phrases
-    if (this.DEBUG_SCRUBBER && settings.customPhrases) {
-      const allBlocklistPhrases = settings.customPhrases.filter(p => p.listType === 'block');
-      const enabledBlocklistPhrases = allBlocklistPhrases.filter(p => p.enabled);
-      const nonEmptyBlocklistPhrases = enabledBlocklistPhrases.filter(p => {
-        const trimmed = p.phrase.trim();
-        const isEmpty = trimmed === '';
-        if (this.DEBUG_SCRUBBER && isEmpty) {
-          console.log(`FILTERING OUT EMPTY PHRASE: "${p.phrase}" -> "${trimmed}"`);
-        }
-        return !isEmpty;
-      });
-      console.log('All blocklist phrases:', allBlocklistPhrases);
-      console.log('Enabled blocklist phrases:', enabledBlocklistPhrases);
-      console.log('Non-empty blocklist phrases:', nonEmptyBlocklistPhrases);
-      
+    // Check custom blocklist phrases (always runs, not gated on DEBUG)
+    if (settings.customPhrases) {
+      const nonEmptyBlocklistPhrases = settings.customPhrases.filter(p =>
+        p.listType === 'block' && p.enabled && p.phrase.trim() !== ''
+      );
+
+      if (this.DEBUG_SCRUBBER) {
+        console.log('All blocklist phrases:', settings.customPhrases.filter(p => p.listType === 'block'));
+        console.log('Non-empty enabled blocklist phrases:', nonEmptyBlocklistPhrases);
+      }
+
       for (const phrase of nonEmptyBlocklistPhrases) {
         const regex = this.createCustomPhraseRegex(phrase.phrase, phrase.matchType);
         let match;
         while ((match = regex.exec(text)) !== null) {
           if (this.DEBUG_SCRUBBER) {
-            console.log(`CUSTOM BLOCKLIST MATCH: phrase="${phrase.phrase}" matchType="${phrase.matchType}" start=${match.index} end=${match.index + match[0].length} text="${match[0]}"`);
+            console.log(`CUSTOM BLOCKLIST MATCH: phrase="${phrase.phrase}" name="${phrase.name}" matchType="${phrase.matchType}" start=${match.index} end=${match.index + match[0].length} text="${match[0]}"`);
           }
-          
+
           matches.push({
             start: match.index,
             end: match.index + match[0].length,
@@ -165,7 +165,7 @@ export class PrivacyScrubber {
               type: 'CUSTOM_BLOCKLIST' as PrivacyType,
               pattern: phrase.phrase,
               caseInsensitive: phrase.matchType === 'ci',
-              priority: 1,
+              priority: 110, // higher than standard rules so custom blocklist wins overlaps
               category: undefined,
               name: phrase.name,
               description: phrase.phrase,
@@ -174,7 +174,9 @@ export class PrivacyScrubber {
             type: 'CUSTOM_BLOCKLIST' as PrivacyType,
             rawMatch: match[0],
             normalizedKey: phrase.phrase.toLowerCase(),
-            matchedText: match[0]
+            matchedText: match[0],
+            customLabel: phrase.name,
+            customColor: phrase.color,
           });
         }
       }
@@ -285,7 +287,8 @@ export class PrivacyScrubber {
 
       if (!hasOverlap) {
         const normalizedKey = this.normalizeValue(match.text, match.rule.type);
-        
+        const typeInfo = PrivacyScrubber.PRIVACY_TYPE_INFO[match.rule.type as keyof typeof PrivacyScrubber.PRIVACY_TYPE_INFO];
+
         resolved.push({
           start: match.start,
           end: match.end,
@@ -294,7 +297,10 @@ export class PrivacyScrubber {
           token: '', // Will be filled in by assignTokens
           rawMatch: match.text,
           normalizedKey,
-          matchedText: settings.includeMatchedTextInAudit ? match.text : undefined
+          matchedText: settings.includeMatchedTextInAudit ? match.text : undefined,
+          tier: (match.tier ?? typeInfo?.tier ?? 1) as 1 | 2 | 3 | 4,
+          label: match.customLabel ?? match.label ?? typeInfo?.label ?? match.rule.type,
+          customColor: match.customColor,
         });
       }
     }
@@ -358,8 +364,11 @@ export class PrivacyScrubber {
         }
       }
 
-      // Create token string
-      const token = `[${type}_${tokenNumber}]`;
+      // Create token string — custom blocklist uses its label directly, no type-counter suffix
+      const isCustom = (type as string) === 'CUSTOM_BLOCKLIST';
+      const token = isCustom
+        ? `[${span.label}]`
+        : `[${type}_${tokenNumber}]`;
 
       result.push({
         ...span,

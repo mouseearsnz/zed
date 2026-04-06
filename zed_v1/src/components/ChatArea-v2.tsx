@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useChatContext } from '../contexts/ChatContext';
 import { useApiKeys } from '../hooks/useApiKeys';
 import { usePrivacyScrubber, scrubWithCustomPhrases } from '../hooks/usePrivacyScrubber';
+import { privacyScrubber } from '../privacy/scrubber';
 import { ModelProvider } from '../types';
 import { ModelFactoryV2 } from '../services/model-factory-v2';
 import { PrivacyPreviewModal } from './privacy/PrivacyPreviewModal';
@@ -61,7 +62,7 @@ export const ChatAreaV2: React.FC = () => {
         for (const attachment of attachmentsToReScrub) {
           try {
             if (attachment.extractResult?.originalText) {
-              const scrubResult = await scrubText(attachment.extractResult.originalText);
+              const scrubResult = await privacyScrubber.scrub(attachment.extractResult.originalText);
               if (scrubResult) {
                 const updatedAttachment = {
                   ...attachment,
