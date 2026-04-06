@@ -90,8 +90,6 @@ export const ProjectSidebar: React.FC = () => {
     deleteThread,
     attachDocument,
     detachDocument,
-    setDocumentPinned,
-    setDocumentWatched,
   } = useProjectStorageContext();
 
   // UI state
@@ -550,8 +548,6 @@ export const ProjectSidebar: React.FC = () => {
               documents={documents}
               onAttachFile={handleAttachFile}
               onDetachDocument={detachDocument}
-              onSetDocumentPinned={setDocumentPinned}
-              onSetDocumentWatched={setDocumentWatched}
               isLoading={isLoading}
             />
           </div>

@@ -5,8 +5,6 @@ interface ProjectFilesProps {
   documents: ProjectDocument[];
   onAttachFile: (file: File) => Promise<void>;
   onDetachDocument: (docId: string) => Promise<void>;
-  onSetDocumentPinned: (docId: string, pinned: boolean) => Promise<void>;
-  onSetDocumentWatched: (docId: string, watched: boolean) => Promise<void>;
   isLoading?: boolean;
 }
 
@@ -14,11 +12,9 @@ export const ProjectFiles: React.FC<ProjectFilesProps> = ({
   documents,
   onAttachFile,
   onDetachDocument,
-  onSetDocumentPinned,
-  onSetDocumentWatched,
   isLoading = false,
 }) => {
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState<string | null>(null);
+  const [deletingDocId, setDeletingDocId] = useState<string | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
   const handleFileSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -41,10 +37,12 @@ export const ProjectFiles: React.FC<ProjectFilesProps> = ({
 
   const handleDetachDocument = async (docId: string) => {
     try {
+      setDeletingDocId(docId);
       await onDetachDocument(docId);
-      setShowDeleteConfirm(null);
     } catch (error) {
       console.error('Failed to detach document:', error);
+    } finally {
+      setDeletingDocId(null);
     }
   };
 
@@ -196,63 +194,15 @@ export const ProjectFiles: React.FC<ProjectFilesProps> = ({
 
                 <div className="flex items-center space-x-1 flex-shrink-0">
                   <button
-                    onClick={() => onSetDocumentPinned(doc.id, !doc.pinned)}
-                    className={`p-1 rounded transition-colors ${
-                      doc.pinned
-                        ? 'text-yellow-600 bg-yellow-100 hover:bg-yellow-200'
-                        : 'text-gray-400 hover:text-gray-600 hover:bg-gray-200'
-                    }`}
-                    title={doc.pinned ? 'Unpin document' : 'Pin document'}
+                    onClick={() => handleDetachDocument(doc.doc_id)}
+                    disabled={deletingDocId === doc.doc_id}
+                    className="p-1 text-gray-400 hover:text-gray-600 hover:bg-gray-200 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    title="Remove file from project"
                   >
-                    📌
-                  </button>
-                  
-                  <button
-                    onClick={() => onSetDocumentWatched(doc.id, !doc.watched)}
-                    className={`p-1 rounded transition-colors ${
-                      doc.watched
-                        ? 'text-blue-600 bg-blue-100 hover:bg-blue-200'
-                        : 'text-gray-400 hover:text-gray-600 hover:bg-gray-200'
-                    }`}
-                    title={doc.watched ? 'Unwatch document' : 'Watch document'}
-                  >
-                    👁️
-                  </button>
-
-                  <button
-                    onClick={() => setShowDeleteConfirm(doc.id)}
-                    className="p-1 text-red-500 hover:text-red-700 hover:bg-red-50 rounded transition-colors"
-                    title="Detach document"
-                  >
-                    🗑️
+                    ✕
                   </button>
                 </div>
               </div>
-
-              {showDeleteConfirm === doc.id && (
-                <div className="absolute inset-0 bg-white border border-red-300 rounded-lg p-3 z-10 shadow-lg">
-                  <p className="text-sm text-gray-700 mb-2">
-                    Remove "{doc.filename}" from this project?
-                  </p>
-                  <p className="text-xs text-gray-500 mb-3">
-                    This will only remove the file from the project, not delete it from your system.
-                  </p>
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => handleDetachDocument(doc.id)}
-                      className="text-xs bg-red-500 text-white px-2 py-1 rounded hover:bg-red-600 transition-colors"
-                    >
-                      Remove
-                    </button>
-                    <button
-                      onClick={() => setShowDeleteConfirm(null)}
-                      className="text-xs bg-gray-500 text-white px-2 py-1 rounded hover:bg-gray-600 transition-colors"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              )}
             </div>
           ))}
         </div>
@@ -263,9 +213,7 @@ export const ProjectFiles: React.FC<ProjectFilesProps> = ({
           <div className="text-xs text-gray-500">
             <div className="flex items-center justify-between">
               <span>{documents.length} file{documents.length !== 1 ? 's' : ''} attached</span>
-              <span>
-                {documents.filter(d => d.pinned).length} pinned, {documents.filter(d => d.watched).length} watched
-              </span>
+              <span>Click `✕` to remove a file from this project</span>
             </div>
           </div>
         </div>
