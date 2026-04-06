@@ -4,6 +4,9 @@ import { MarkdownExtractor } from '../extractors/MarkdownExtractor';
 import { CsvExtractor } from '../extractors/CsvExtractor';
 import { JsonExtractor } from '../extractors/JsonExtractor';
 import { LogExtractor } from '../extractors/LogExtractor';
+import { GenericTextExtractor } from '../extractors/GenericTextExtractor';
+import { PdfExtractor } from '../extractors/PdfExtractor';
+import { DocxExtractor } from '../extractors/DocxExtractor';
 import { Attachment, AttachmentExtractResult } from '../types/attachments';
 import { ScrubberResult } from '../privacy/types';
 
@@ -18,6 +21,9 @@ export class ExtractorRegistry {
     this.extractors.push(new CsvExtractor());
     this.extractors.push(new JsonExtractor());
     this.extractors.push(new LogExtractor());
+    this.extractors.push(new PdfExtractor());
+    this.extractors.push(new DocxExtractor());
+    this.extractors.push(new GenericTextExtractor());
   }
 
   async extract(attachment: Attachment): Promise<AttachmentExtractResult> {
@@ -44,8 +50,26 @@ export class ExtractorRegistry {
         throw new Error('No file object available for extraction');
       }
 
+      if (!attachment.text_extractable) {
+        const result: AttachmentExtractResult = {
+          id: crypto.randomUUID(),
+          status: attachment.category === 'document' ? 'partial' : 'fail',
+          error: attachment.fallback_reason,
+          extractedChars: 0,
+          metadata: {
+            extractionTime: Date.now() - startTime,
+          }
+        };
+
+        if (attachment.category === 'document') {
+          this.cache.set(attachment.id, result);
+        }
+
+        return result;
+      }
+
       // Find appropriate extractor
-      const extractor = this.extractors.find(e => e.supports(attachment.type));
+      const extractor = this.extractors.find(e => e.supports(attachment.type, attachment.file));
       if (!extractor) {
         throw new Error(`No extractor found for file type: ${attachment.type}`);
       }
@@ -58,7 +82,7 @@ export class ExtractorRegistry {
 
       const result: AttachmentExtractResult = {
         id: crypto.randomUUID(),
-        status: 'success',
+        status: attachment.category === 'document' ? 'partial' : 'success',
         originalText,
         extractedChars: originalText.length,
         metadata: {
@@ -114,7 +138,7 @@ export class ExtractorRegistry {
     
     const extractResult = await this.extract(attachment);
     
-    if (extractResult.status !== 'success' || !extractResult.originalText) {
+    if ((extractResult.status !== 'success' && extractResult.status !== 'partial') || !extractResult.originalText) {
       console.log('⚠️ Skipping scrubbing due to extraction failure');
       return {
         extractResult,

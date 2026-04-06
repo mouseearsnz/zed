@@ -1,13 +1,13 @@
 // Base file extractor interface
 export interface FileExtractor {
   extract(file: File): Promise<string>;
-  supports(mimeType: string): boolean;
+  supports(mimeType: string, file?: File): boolean;
 }
 
 // Base extractor implementation
 export abstract class BaseFileExtractor implements FileExtractor {
   abstract extract(file: File): Promise<string>;
-  abstract supports(mimeType: string): boolean;
+  abstract supports(mimeType: string, file?: File): boolean;
 
   protected async readFileAsText(file: File): Promise<string> {
     return new Promise((resolve, reject) => {

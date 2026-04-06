@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Project, ProjectSettings as ProjectSettingsType, ModelProvider } from '../types';
+import { ModelProvider } from '../types';
 import { useProjectStorageContext } from '../contexts/ProjectStorageContext';
 import { useApiKeys } from '../hooks/useApiKeys';
 import { usePrivacyScrubber } from '../hooks/usePrivacyScrubber';
-import { Attachment } from '../services/ExtractorRegistry';
+import { Attachment, StoredMessageAttachment, MAX_FILE_SIZE } from '../types/attachments';
+import { ExtractorRegistry } from '../services/ExtractorRegistry';
 import { ModelFactoryV2 } from '../services/model-factory-v2';
 import { AgenticRAGService } from '../services/AgenticRAGService';
 import { ConversationMemoryService } from '../services/ConversationMemoryService';
@@ -14,6 +15,17 @@ import { isTauri, exportThreadCsv, exportProjectCsv } from '../services/tauri-ba
 import { useEntitlement } from '../contexts/EntitlementContext';
 import { save } from '@tauri-apps/plugin-dialog';
 import { writeTextFile } from '@tauri-apps/plugin-fs';
+import {
+  buildAttachmentAcceptAttribute,
+  buildAttachmentOnlyNotice,
+  buildContextAttachmentBlocks,
+  createAttachmentFromFile,
+  getAttachmentTypeLabel,
+  parseMessageContent,
+  releaseAttachmentPreview,
+  serializeMessageContent,
+  toStoredMessageAttachment,
+} from '../utils/attachment-utils';
 
 const formatTime = (timestamp: number) => {
   return new Date(timestamp).toLocaleTimeString();
@@ -30,6 +42,7 @@ const formatFileSize = (bytes: number) => {
 export const ProjectChatArea: React.FC = () => {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const renderCount = useRef(0);
+  const extractorRegistryRef = useRef(new ExtractorRegistry());
   
   const { currentProject, currentThread, messages, addMessage, renameThread, documents } = useProjectStorageContext();
   const { isConfigured, getApiKey } = useApiKeys();
@@ -65,28 +78,120 @@ export const ProjectChatArea: React.FC = () => {
 
   // Privacy scrubber hook
   const {
-    isScrubbing,
     showPreview,
     scrubberResult,
     originalText,
     scrubText,
-    confirmSend,
     cancelSend,
     reopenPreview,
-    editMessage,
     clearScrubberResult
   } = usePrivacyScrubber();
 
-  // Attachment settings (placeholder)
   const attachmentSettings = {
     enabled: true,
-    maxFileSize: 10 * 1024 * 1024, // 10MB
-    allowedTypes: ['.txt', '.md', '.csv', '.json', '.log']
+    maxFileSize: MAX_FILE_SIZE,
+    accept: buildAttachmentAcceptAttribute()
+  };
+
+  useEffect(() => {
+    return () => {
+      attachments.forEach(attachment => releaseAttachmentPreview(attachment));
+    };
+  }, [attachments]);
+
+  const mergeAttachmentUpdates = (currentAttachments: Attachment[], updatedAttachments: Attachment[]) => {
+    const updatedMap = new Map(updatedAttachments.map(attachment => [attachment.id, attachment]));
+    return currentAttachments.map(attachment => updatedMap.get(attachment.id) || attachment);
+  };
+
+  const ensureAttachmentsReady = async (attachmentList: Attachment[]): Promise<Attachment[]> => {
+    const pendingAttachments = attachmentList.filter(attachment => !attachment.extractResult);
+
+    if (pendingAttachments.length === 0) {
+      return attachmentList;
+    }
+
+    setIsExtracting(true);
+
+    try {
+      const preparedAttachments = await Promise.all(pendingAttachments.map(async (attachment) => {
+        try {
+          const extractResult = await extractorRegistryRef.current.extract(attachment);
+          return {
+            ...attachment,
+            status: attachment.text_extractable ? ((extractResult.status === 'success' || extractResult.status === 'partial') ? 'parsed' : 'failed') : 'parsed',
+            extractResult,
+          } satisfies Attachment;
+        } catch (error) {
+          return {
+            ...attachment,
+            status: attachment.text_extractable ? 'failed' : 'parsed',
+            extractResult: {
+              id: crypto.randomUUID(),
+              status: attachment.category === 'document' ? 'partial' as const : 'fail' as const,
+              error: error instanceof Error ? error.message : 'Unknown attachment error',
+              extractedChars: 0,
+              metadata: { extractionTime: 0 },
+            },
+          } satisfies Attachment;
+        }
+      }));
+
+      setAttachments(prev => mergeAttachmentUpdates(prev, preparedAttachments));
+      return mergeAttachmentUpdates(attachmentList, preparedAttachments);
+    } finally {
+      setIsExtracting(false);
+    }
+  };
+
+  const clearComposerAttachments = (attachmentList: Attachment[]) => {
+    attachmentList.forEach(attachment => releaseAttachmentPreview(attachment));
+    setAttachments([]);
+  };
+
+  const renderAttachmentChip = (attachment: Attachment | StoredMessageAttachment, removable: boolean = false) => {
+    const extractResult = 'extractResult' in attachment ? attachment.extractResult : undefined;
+    const extractedChars = extractResult?.extractedChars ?? ('extracted_chars' in attachment ? attachment.extracted_chars : undefined);
+    const extractionError = extractResult?.error ?? ('error' in attachment ? attachment.error : undefined);
+    const statusLabel = attachment.text_extractable
+      ? extractedChars
+        ? `${extractedChars} chars extracted`
+        : extractionError || 'Text extraction unavailable'
+      : attachment.fallback_reason || 'Attachment only';
+
+    return (
+      <div key={attachment.id} className="max-w-xs rounded-lg border border-gray-200 bg-gray-50 px-3 py-3">
+        {(attachment.preview_state === 'image' && attachment.preview_url) && (
+          <img src={attachment.preview_url} alt={attachment.name} className="mb-2 h-24 w-full rounded object-cover" />
+        )}
+        {(attachment.preview_state === 'audio' && attachment.preview_url) && (
+          <audio controls src={attachment.preview_url} className="mb-2 w-full" />
+        )}
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="truncate text-sm font-medium text-gray-800">{attachment.name}</div>
+            <div className="mt-1 text-xs text-gray-500">
+              {getAttachmentTypeLabel(attachment as Attachment)} · {formatFileSize(attachment.size)}
+            </div>
+          </div>
+          {removable && (
+            <button
+              onClick={() => removeAttachment(attachment.id)}
+              className="shrink-0 text-gray-500 hover:text-red-500"
+            >
+              ×
+            </button>
+          )}
+        </div>
+        <div className="mt-2 text-xs text-gray-600">
+          {statusLabel}
+        </div>
+      </div>
+    );
   };
 
   // Handle file selection
   const handleFileSelect = async (files: FileList) => {
-    setIsExtracting(true);
     const newAttachments: Attachment[] = [];
 
     for (let i = 0; i < files.length; i++) {
@@ -99,22 +204,7 @@ export const ProjectChatArea: React.FC = () => {
         continue;
       }
 
-      // Check file type
-      const fileExtension = '.' + file.name.split('.').pop()?.toLowerCase();
-      if (!attachmentSettings.allowedTypes.includes(fileExtension)) {
-        setErrorMessage(`File type ${fileExtension} is not supported.`);
-        setTimeout(() => setErrorMessage(''), 5000);
-        continue;
-      }
-
-      const attachment: Attachment = {
-        id: crypto.randomUUID(),
-        name: file.name,
-        size: file.size,
-        type: file.type,
-        status: 'pending',
-        file
-      };
+      const attachment = createAttachmentFromFile(file);
       
       console.log('📎 Created attachment:', {
         id: attachment.id,
@@ -128,8 +218,12 @@ export const ProjectChatArea: React.FC = () => {
       newAttachments.push(attachment);
     }
 
+    if (newAttachments.length === 0) {
+      return;
+    }
+
     setAttachments(prev => [...prev, ...newAttachments]);
-    setIsExtracting(false);
+    void ensureAttachmentsReady(newAttachments);
   };
 
   // Handle privacy scrubber confirmation
@@ -148,7 +242,13 @@ export const ProjectChatArea: React.FC = () => {
   };
 
   const removeAttachment = (attachmentId: string) => {
-    setAttachments(prev => prev.filter(att => att.id !== attachmentId));
+    setAttachments(prev => {
+      const found = prev.find(att => att.id === attachmentId);
+      if (found) {
+        releaseAttachmentPreview(found);
+      }
+      return prev.filter(att => att.id !== attachmentId);
+    });
   };
 
   const handleEditMessage = () => {
@@ -202,31 +302,19 @@ export const ProjectChatArea: React.FC = () => {
     try {
       // Combine text and attachment content for scrubbing
       let contentToScrub = inputValue.trim();
+      const preparedAttachments = await ensureAttachmentsReady(attachments);
       
-      // Add attachment content if available
-      if (attachments.length > 0) {
-        const attachmentContents = await Promise.all(attachments.map(async (att) => {
-          try {
-            // Extract actual content from the attachment
-            const { ExtractorRegistry } = await import('../services/ExtractorRegistry');
-            const registry = new ExtractorRegistry();
-            const extractResult = await registry.extract(att);
-            
-            console.log('📎 Extracted content from', att.name, ':', {
-              chars: extractResult.extractedChars,
-              preview: extractResult.originalText?.substring(0, 100) + '...'
-            });
-            
-            return `Attachment: ${att.name}\n${extractResult.originalText || 'No content extracted'}`;
-          } catch (error) {
-            console.error('❌ Failed to extract content from', att.name, ':', error);
-            return `Attachment: ${att.name} (Failed to extract content)`;
-          }
-        }));
-        
+      const attachmentContents = buildContextAttachmentBlocks(preparedAttachments);
+      if (attachmentContents.length > 0) {
         contentToScrub = contentToScrub ? 
           `${contentToScrub}\n\n${attachmentContents.join('\n\n')}` : 
           attachmentContents.join('\n\n');
+      }
+
+      if (!contentToScrub.trim()) {
+        setErrorMessage('These attachments are attached successfully, but they do not contain locally extractable text to scrub.');
+        setTimeout(() => setErrorMessage(''), 5000);
+        return;
       }
       
       console.log('📝 Content to scrub:', contentToScrub);
@@ -271,7 +359,7 @@ export const ProjectChatArea: React.FC = () => {
   };
 
   const sendMessage = async (messageContent: string) => {
-    if (!currentProject || !currentThread || !messageContent.trim()) return;
+    if (!currentProject || !currentThread || (!messageContent.trim() && attachments.length === 0)) return;
 
     let finalMessageContent = messageContent.trim();
     
@@ -294,13 +382,19 @@ export const ProjectChatArea: React.FC = () => {
         return;
       }
 
-      // Add attachment info to message if any
-      if (attachments.length > 0) {
-        const attachmentInfo = attachments.map(att => 
-          `[Attached: ${att.name}${att.extractResult ? ` (${att.extractResult.extractedChars} chars extracted)` : ''}]`
+      const preparedAttachments = await ensureAttachmentsReady(attachments);
+      const storedAttachments = preparedAttachments.map(att => toStoredMessageAttachment(att));
+      const attachmentContextBlocks = buildContextAttachmentBlocks(preparedAttachments);
+      const attachmentOnlyNotice = buildAttachmentOnlyNotice(preparedAttachments);
+
+      if (preparedAttachments.length > 0) {
+        const attachmentInfo = preparedAttachments.map(att => 
+          `[Attached: ${att.name} - ${getAttachmentTypeLabel(att)}${att.text_extractable && att.extractResult?.extractedChars ? ` (${att.extractResult.extractedChars} chars extracted)` : ''}${!att.text_extractable ? ' (attachment only)' : ''}]`
         ).join('\n');
-        finalMessageContent = `${messageContent}\n\n${attachmentInfo}`;
+        finalMessageContent = finalMessageContent ? `${finalMessageContent}\n\n${attachmentInfo}` : attachmentInfo;
       }
+
+      const storedUserContent = serializeMessageContent(messageContent.trim(), storedAttachments);
 
       // Get RAG context if enabled (uses Agentic RAG for query decomposition)
       let ragContextText = '';
@@ -331,16 +425,11 @@ export const ProjectChatArea: React.FC = () => {
       const userMessage = {
         id: crypto.randomUUID(),
         role: 'user' as const,
-        content: finalMessageContent,
+        content: storedUserContent,
         thread_id: currentThread!.id,
         include_in_context: true,
         created_at: Date.now(),
-        attachments: attachments.map(att => ({
-          id: att.id,
-          name: att.name,
-          size: att.size,
-          type: att.type
-        }))
+        attachments: storedAttachments
       };
 
       // Add user message
@@ -361,9 +450,17 @@ export const ProjectChatArea: React.FC = () => {
           role: 'system' as const,
           content: `Context from project documents:\n${ragContextText}`
         }] : []),
+        ...(attachmentContextBlocks.length > 0 ? [{
+          role: 'system' as const,
+          content: `Text extracted from user attachments:\n\n${attachmentContextBlocks.join('\n\n---\n\n')}`
+        }] : []),
+        ...(attachmentOnlyNotice ? [{
+          role: 'system' as const,
+          content: attachmentOnlyNotice
+        }] : []),
         {
           role: 'user' as const,
-          content: finalMessageContent
+          content: finalMessageContent || 'Attached files included below.'
         }
       ];
 
@@ -408,7 +505,7 @@ export const ProjectChatArea: React.FC = () => {
       if (currentProject.rag_enabled && currentThread) {
         try {
           const memMessages = [
-            ...(messages || []).map((m: any) => ({ role: m.role, content: m.content })),
+            ...(messages || []).map((m: any) => ({ role: m.role, content: parseMessageContent(m.content).text })),
             { role: 'user' as const, content: finalMessageContent },
             { role: 'assistant' as const, content: aiMessage.content },
           ];
@@ -426,7 +523,7 @@ export const ProjectChatArea: React.FC = () => {
       }
 
       // Clear attachments and RAG context
-      setAttachments([]);
+      clearComposerAttachments(preparedAttachments);
       setRagContext('');
     } catch (error) {
       console.error('Failed to send message:', error);
@@ -439,7 +536,7 @@ export const ProjectChatArea: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inputValue.trim()) return;
+    if (!inputValue.trim() && attachments.length === 0) return;
     const content = inputValue.trim();
     setInputValue('');
     await sendMessage(content);
@@ -592,6 +689,11 @@ export const ProjectChatArea: React.FC = () => {
                 Sending...
               </div>
             )}
+            {isExtracting && (
+              <div className="px-2 py-1 bg-slate-100 text-slate-700 text-xs rounded-full">
+                Processing attachments...
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -605,10 +707,18 @@ export const ProjectChatArea: React.FC = () => {
         ) : (
           <div className="space-y-4">
             {messages.map((message: any) => {
+              const parsedMessage = parseMessageContent(message.content);
               return (
                 <div key={message.id} className={`flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                   <div className={`max-w-2xl ${message.role === 'user' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-900 border border-gray-200'} rounded-lg px-4 py-3 shadow-sm`}>
-                    <div className="whitespace-pre-wrap text-sm leading-relaxed">{message.content}</div>
+                    {parsedMessage.text && (
+                      <div className="whitespace-pre-wrap text-sm leading-relaxed">{parsedMessage.text}</div>
+                    )}
+                    {parsedMessage.attachments.length > 0 && (
+                      <div className={`${parsedMessage.text ? 'mt-3' : ''} flex flex-wrap gap-2`}>
+                        {parsedMessage.attachments.map((attachment) => renderAttachmentChip(attachment))}
+                      </div>
+                    )}
                     <div className={`text-xs mt-2 ${message.role === 'user' ? 'text-blue-100' : 'text-gray-500'}`}>
                       {formatTime(message.created_at)}
                     </div>
@@ -655,17 +765,7 @@ export const ProjectChatArea: React.FC = () => {
         {/* Attachments */}
         {attachments.length > 0 && (
           <div className="mb-3 flex flex-wrap gap-2">
-            {attachments.map(att => (
-              <div key={att.id} className="flex items-center gap-2 bg-gray-100 rounded-lg px-3 py-2">
-                <span className="text-sm text-gray-700">{att.name}</span>
-                <button
-                  onClick={() => removeAttachment(att.id)}
-                  className="text-gray-500 hover:text-red-500"
-                >
-                  ×
-                </button>
-              </div>
-            ))}
+            {attachments.map(att => renderAttachmentChip(att, true))}
           </div>
         )}
 
@@ -689,7 +789,7 @@ export const ProjectChatArea: React.FC = () => {
                 const input = document.createElement('input');
                 input.type = 'file';
                 input.multiple = true;
-                input.accept = '.txt,.md,.csv,.json,.log';
+                input.accept = attachmentSettings.accept;
                 input.onchange = (e) => {
                   const files = (e.target as HTMLInputElement).files;
                   if (files) {
@@ -723,7 +823,7 @@ export const ProjectChatArea: React.FC = () => {
             
             <button
               type="submit"
-              disabled={isSubmitting || !inputValue.trim()}
+              disabled={isSubmitting || (!inputValue.trim() && attachments.length === 0)}
               className="inline-flex items-center gap-1.5 px-5 py-2 text-sm font-medium text-white bg-slate-800 border border-slate-800 rounded-lg shadow-sm hover:bg-slate-700 hover:border-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-500 focus:ring-offset-1 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-slate-800 transition-colors"
             >
               {isSubmitting ? (

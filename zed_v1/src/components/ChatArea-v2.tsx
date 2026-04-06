@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useChatContext } from '../contexts/ChatContext';
 import { useApiKeys } from '../hooks/useApiKeys';
-import { usePrivacyScrubber, scrubWithCustomPhrases } from '../hooks/usePrivacyScrubber';
+import { usePrivacyScrubber } from '../hooks/usePrivacyScrubber';
 import { privacyScrubber } from '../privacy/scrubber';
 import { ModelProvider } from '../types';
 import { ModelFactoryV2 } from '../services/model-factory-v2';
@@ -14,7 +14,7 @@ import { AttachmentStorage, AttachmentSettings } from '../storage/attachment-sto
 import { isDefaultName, generateThreadTitle } from '../services/ThreadAutoNamer';
 
 export const ChatAreaV2: React.FC = () => {
-  const { currentChat, addMessage, createNewChat, selectChat, updateModelProvider, updateChatTitle, isLoading, chats, updateMessage } = useChatContext();
+  const { currentChat, addMessage, createNewChat, selectChat, updateChatTitle, isLoading, chats } = useChatContext();
   const { isConfigured, getApiKey } = useApiKeys();
   const {
     isScrubbing,
@@ -239,7 +239,7 @@ export const ChatAreaV2: React.FC = () => {
         // Update attachment with extraction result
         const updatedAttachment = {
           ...attachment,
-          status: extractResult.status === 'success' ? 'parsed' : 'failed',
+          status: ((extractResult.status === 'success' || extractResult.status === 'partial') ? 'parsed' : 'failed') as AttachmentStatus,
           extractResult
         };
         
@@ -255,12 +255,12 @@ export const ChatAreaV2: React.FC = () => {
         });
         
         // Save extracted text if enabled
-        if (extractResult.status === 'success' && attachmentSettings?.persistExtractedText) {
+        if ((extractResult.status === 'success' || extractResult.status === 'partial') && attachmentSettings?.persistExtractedText) {
           await AttachmentStorage.saveExtractedText(attachment.id, extractResult);
         }
 
         // Auto-scrub after successful extraction
-        if (extractResult.status === 'success' && extractResult.originalText) {
+        if ((extractResult.status === 'success' || extractResult.status === 'partial') && extractResult.originalText) {
           console.log('🔒 Auto-scrubbing attachment:', attachment.name);
           const scrubResult = await scrubText(extractResult.originalText);
           if (scrubResult) {
@@ -399,10 +399,17 @@ export const ChatAreaV2: React.FC = () => {
             status: attachment.status
           });
           
-          const result = await extractorRegistry.extractAndScrub(attachment, scrubText);
+          const result = await extractorRegistry.extractAndScrub(attachment, async (text) => {
+            const scrubbed = await scrubText(text);
+            return scrubbed ?? {
+              original: text,
+              sanitised: text,
+              spans: []
+            };
+          });
           attachmentResults.push(result);
           
-          if (result.scrubResult.sanitised) {
+          if (result.scrubResult?.sanitised) {
             scrubbedAttachmentTexts.push(result.scrubResult.sanitised);
           }
           
