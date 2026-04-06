@@ -136,18 +136,15 @@ export const ProjectChatArea: React.FC = () => {
   const handleConfirmSend = async () => {
     if (!scrubberResult || !currentProject) return;
 
-    // Send the scrubbed message
     const scrubbedText = scrubberResult.sanitised;
     console.log('🔒 Sending scrubbed text:', scrubbedText);
-    setInputValue(scrubbedText);
-    
-    // Clear scrubber state to close modal
+
+    // Clear scrubber state and input before sending
     clearScrubberResult();
-    
-    // Trigger the actual send
-    const fakeEvent = new Event('submit') as any;
-    fakeEvent.preventDefault = () => {};
-    handleSubmit(fakeEvent);
+    setInputValue('');
+
+    // Send the scrubbed content directly — bypasses inputValue to avoid async state race
+    await sendMessage(scrubbedText);
   };
 
   const removeAttachment = (attachmentId: string) => {
@@ -273,16 +270,10 @@ export const ProjectChatArea: React.FC = () => {
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    
-    if (!currentProject || !currentThread || !inputValue.trim()) return;
-    
-    // Clear input immediately for better UX
-    const messageContent = inputValue.trim();
-    setInputValue('');
-    
-    let finalMessageContent = messageContent;
+  const sendMessage = async (messageContent: string) => {
+    if (!currentProject || !currentThread || !messageContent.trim()) return;
+
+    let finalMessageContent = messageContent.trim();
     
     setIsSubmitting(true);
     setErrorMessage('');
@@ -434,7 +425,7 @@ export const ProjectChatArea: React.FC = () => {
         }
       }
 
-      // Clear attachments and RAG context (input already cleared at beginning)
+      // Clear attachments and RAG context
       setAttachments([]);
       setRagContext('');
     } catch (error) {
@@ -444,6 +435,14 @@ export const ProjectChatArea: React.FC = () => {
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inputValue.trim()) return;
+    const content = inputValue.trim();
+    setInputValue('');
+    await sendMessage(content);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
