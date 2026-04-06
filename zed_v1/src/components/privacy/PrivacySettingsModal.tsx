@@ -64,16 +64,23 @@ export function PrivacySettingsModal({ isOpen, onClose, embedded = false }: Priv
   }, [isOpen, onClose]);
 
   const handleGlobalToggle = async () => {
-    if (!settings) return;
+    if (!settings || !localCategories) return;
     
     const storage = PrivacyStorageManager.getInstance();
+    const nextEnabledGlobally = !settings.enabledGlobally;
+    const updatedCategories = Object.keys(localCategories).reduce((acc, category) => {
+      acc[category as PrivacyCategory] = nextEnabledGlobally;
+      return acc;
+    }, {} as PrivacyCategories);
     const updatedSettings = {
       ...settings,
-      enabledGlobally: !settings.enabledGlobally
+      enabledGlobally: nextEnabledGlobally,
+      categories: updatedCategories
     };
     
-    await storage.updateSettings({ enabledGlobally: !settings.enabledGlobally });
+    await storage.updateSettings({ enabledGlobally: nextEnabledGlobally, categories: updatedCategories });
     setSettings(updatedSettings);
+    setLocalCategories(updatedCategories);
   };
 
   const handleCategoryToggle = async (category: PrivacyCategory) => {

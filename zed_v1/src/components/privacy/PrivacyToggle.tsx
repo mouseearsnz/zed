@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { PrivacyStorageManager } from '../../privacy/storage';
 import { PrivacySettings } from '../../privacy/types';
 
@@ -21,13 +21,19 @@ export function PrivacyToggle({ onSettingsChange }: PrivacyToggleProps) {
     if (!settings) return;
 
     const storage = PrivacyStorageManager.getInstance();
+    const nextEnabledGlobally = !settings.enabledGlobally;
+    const updatedCategories = Object.keys(settings.categories).reduce((acc, category) => {
+      acc[category as keyof typeof settings.categories] = nextEnabledGlobally;
+      return acc;
+    }, {} as typeof settings.categories);
     const updatedSettings = {
       ...settings,
-      enabledGlobally: !settings.enabledGlobally
+      enabledGlobally: nextEnabledGlobally,
+      categories: updatedCategories
     };
 
     try {
-      await storage.updateSettings({ enabledGlobally: !settings.enabledGlobally });
+      await storage.updateSettings({ enabledGlobally: nextEnabledGlobally, categories: updatedCategories });
       setSettings(updatedSettings);
       onSettingsChange?.(updatedSettings);
     } catch (error) {
