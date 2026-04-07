@@ -350,3 +350,16 @@ export async function indexConversationSummary(
     summary,
   });
 }
+
+// ── Voice transcription commands ──
+
+export interface TranscriptionResult {
+  text: string;
+  language?: string;
+  duration_seconds?: number;
+}
+
+export async function transcribeAudio(audioFilePath: string): Promise<string> {
+  const result = await invoke<TranscriptionResult>('transcribe_audio', { audioFilePath });
+  return result.text;
+}

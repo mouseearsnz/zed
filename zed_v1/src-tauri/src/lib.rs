@@ -11,6 +11,7 @@ mod logger;
 mod paths;
 mod rate_limiter;
 mod storage;
+mod transcription;
 
 use commands::AppState;
 use std::sync::Mutex;
@@ -56,6 +57,7 @@ pub fn run() {
         dek,
         rate_limiter: rate_limiter::RateLimiter::new(),
         embedding_model: Mutex::new(None),
+        transcription_model: transcription::TranscriptionModel::new(),
     };
 
     tauri::Builder::default()
@@ -107,6 +109,7 @@ pub fn run() {
             commands::embed_query,
             commands::index_document,
             commands::index_conversation_summary,
+            commands::transcribe_audio,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

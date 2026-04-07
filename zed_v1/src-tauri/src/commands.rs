@@ -13,6 +13,7 @@ use crate::key_management;
 use crate::paths::AppPaths;
 use crate::rate_limiter::RateLimiter;
 use crate::storage::{attachments, chunks, documents, messages, projects, threads};
+use crate::transcription::TranscriptionModel;
 
 // ── Managed state ──
 
@@ -22,6 +23,7 @@ pub struct AppState {
     pub dek: [u8; 32],
     pub rate_limiter: RateLimiter,
     pub embedding_model: Mutex<Option<EmbeddingModel>>,
+    pub transcription_model: TranscriptionModel,
 }
 
 // ── Serializable response types ──
@@ -808,3 +810,39 @@ pub fn index_conversation_summary(
         chunks_embedded,
     })
 }
+
+// ── Voice transcription commands ──
+
+#[derive(Serialize)]
+pub struct TranscriptionResult {
+    pub text: String,
+    pub language: Option<String>,
+    pub duration_seconds: Option<f64>,
+}
+
+/// Transcribe audio file to text using local Whisper model
+#[tauri::command]
+pub fn transcribe_audio(
+    state: State<'_, AppState>,
+    audio_file_path: String,
+) -> Result<TranscriptionResult, String> {
+    log::info!("Starting transcription for: {}", audio_file_path);
+    
+    // Transcribe using the Whisper model
+    let transcript = state.transcription_model
+        .transcribe_file(std::path::Path::new(&audio_file_path), &state.paths)?;
+    
+    // Clean up the temporary audio file
+    if let Err(e) = crate::transcription::cleanup_temp_file(&audio_file_path) {
+        log::warn!("Failed to clean up temp audio file: {}", e);
+    }
+    
+    log::info!("Transcription complete: {} characters", transcript.len());
+    
+    Ok(TranscriptionResult {
+        text: transcript,
+        language: None,
+        duration_seconds: None,
+    })
+}
+

@@ -8,6 +8,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
+    "tauri:dev": "WEBKIT_DISABLE_COMPOSITING_MODE=1 tauri dev",
     "test": "node test-runner.js",
     "test:scrubber": "node test-runner.js scrubber",
     "test:acceptance": "node test-runner.js acceptance",

@@ -10,6 +10,7 @@ import { AgenticRAGService } from '../services/AgenticRAGService';
 import { ConversationMemoryService } from '../services/ConversationMemoryService';
 import { isDefaultName, generateThreadTitle } from '../services/ThreadAutoNamer';
 import { PrivacyPreviewModal } from './privacy/PrivacyPreviewModal';
+import { VoiceInputButton } from './VoiceInputButton';
 import { logger } from '../utils/logger';
 import { isTauri, exportThreadCsv, exportProjectCsv } from '../services/tauri-backend';
 import { useEntitlement } from '../contexts/EntitlementContext';
@@ -75,6 +76,7 @@ export const ProjectChatArea: React.FC = () => {
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [ragContext, setRagContext] = useState('');
   const [isExtracting, setIsExtracting] = useState(false);
+  const [transcriptReview, setTranscriptReview] = useState<string | null>(null);
 
   // Privacy scrubber hook
   const {
@@ -279,6 +281,36 @@ export const ProjectChatArea: React.FC = () => {
     } else {
       console.log('❌ Cannot open preview - no text to scrub');
     }
+  };
+
+  // Handle voice transcript ready
+  const handleTranscriptReady = (transcript: string) => {
+    console.log('🎤 Voice transcript ready:', transcript);
+    setTranscriptReview(transcript);
+  };
+
+  // Insert transcript into composer after review
+  const handleInsertTranscript = () => {
+    if (transcriptReview) {
+      setInputValue(prev => prev ? `${prev}\n${transcriptReview}` : transcriptReview);
+      setTranscriptReview(null);
+    }
+  };
+
+  // Scrub and send transcript directly
+  const handleScrubAndSendTranscript = async () => {
+    if (!transcriptReview) return;
+    
+    setInputValue(transcriptReview);
+    setTranscriptReview(null);
+    
+    // Trigger scrubbing flow
+    await handleScrubDraft();
+  };
+
+  // Discard transcript
+  const handleDiscardTranscript = () => {
+    setTranscriptReview(null);
   };
 
   const handleScrubDraft = async () => {
@@ -807,6 +839,11 @@ export const ProjectChatArea: React.FC = () => {
               </svg>
               Attach
             </button>
+
+            <VoiceInputButton 
+              onTranscriptReady={handleTranscriptReady}
+              disabled={isSubmitting || isReadOnly}
+            />
             
             <button
               type="button"
@@ -854,6 +891,79 @@ export const ProjectChatArea: React.FC = () => {
           onCancel={cancelSend}
           onEdit={handleEditMessage}
         />
+      )}
+
+      {/* Transcript Review Modal */}
+      {transcriptReview && (
+        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center z-[9999]">
+          <div className="bg-white rounded-lg shadow-2xl max-w-2xl w-full mx-4 overflow-hidden">
+            {/* Header */}
+            <div className="border-b border-gray-200 px-6 py-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-xl font-semibold text-gray-900">🎤 Voice Transcript</h2>
+                  <p className="text-sm text-gray-600 mt-1">Review and edit your transcript before sending</p>
+                </div>
+                <button
+                  onClick={handleDiscardTranscript}
+                  className="text-gray-400 hover:text-gray-600 p-1 rounded-full hover:bg-gray-100"
+                >
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            {/* Content */}
+            <div className="px-6 py-4">
+              <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">
+                <div className="text-sm text-gray-800 whitespace-pre-wrap">
+                  {transcriptReview}
+                </div>
+              </div>
+              
+              <div className="mt-4 bg-blue-50 border border-blue-200 rounded-lg p-3">
+                <div className="flex items-start gap-2">
+                  <svg className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  <div className="text-sm text-blue-800">
+                    <p className="font-medium">Privacy tip:</p>
+                    <p className="mt-1">Use <strong>Scrub & Send</strong> to automatically detect and remove sensitive information before sending.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="border-t border-gray-200 px-6 py-4 bg-gray-50">
+              <div className="flex items-center justify-between">
+                <button
+                  onClick={handleDiscardTranscript}
+                  className="px-4 py-2 text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors"
+                >
+                  Discard
+                </button>
+                
+                <div className="flex gap-3">
+                  <button
+                    onClick={handleInsertTranscript}
+                    className="px-4 py-2 text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors"
+                  >
+                    Insert into Composer
+                  </button>
+                  <button
+                    onClick={handleScrubAndSendTranscript}
+                    className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors"
+                  >
+                    Scrub & Send
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
