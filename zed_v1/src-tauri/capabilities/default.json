@@ -7,6 +7,14 @@
     "core:default",
     "opener:default",
     "dialog:allow-save",
-    "fs:allow-write-text-file"
+    "fs:allow-write-text-file",
+    {
+      "identifier": "fs:write-files",
+      "allow": [{ "path": "$TEMP/**" }]
+    },
+    {
+      "identifier": "fs:read-files",
+      "allow": [{ "path": "$TEMP/**" }]
+    }
   ]
 }

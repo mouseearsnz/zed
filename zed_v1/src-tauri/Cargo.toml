@@ -41,6 +41,6 @@ zeroize = { version = "1.7", features = ["derive"] }
 ort = { version = "2.0.0-rc.9", features = ["download-binaries"] }
 tokenizers = { version = "0.20", default-features = false, features = ["onig"] }
 ndarray = "0.16"
-whisper-rs = { version = "0.12", features = ["whisper-cpp-log"] }
+whisper-rs = { version = "0.16", features = ["log_backend"] }
 hound = "3.5"
 

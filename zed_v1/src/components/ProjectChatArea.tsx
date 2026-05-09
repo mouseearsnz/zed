@@ -300,12 +300,10 @@ export const ProjectChatArea: React.FC = () => {
   // Scrub and send transcript directly
   const handleScrubAndSendTranscript = async () => {
     if (!transcriptReview) return;
-    
-    setInputValue(transcriptReview);
+    const text = transcriptReview;
     setTranscriptReview(null);
-    
-    // Trigger scrubbing flow
-    await handleScrubDraft();
+    // Pass text directly to avoid stale-closure read of inputValue
+    await handleScrubDraft(text);
   };
 
   // Discard transcript
@@ -313,27 +311,28 @@ export const ProjectChatArea: React.FC = () => {
     setTranscriptReview(null);
   };
 
-  const handleScrubDraft = async () => {
+  const handleScrubDraft = async (textOverride?: string) => {
+    const textToUse = textOverride !== undefined ? textOverride : inputValue;
     console.log('🔍 handleScrubDraft called:', {
-      hasText: !!inputValue.trim(),
-      textLength: inputValue.trim().length,
+      hasText: !!textToUse.trim(),
+      textLength: textToUse.trim().length,
       hasAttachments: attachments.length > 0,
       attachmentCount: attachments.length,
       isSubmitting,
       attachments: attachments.map(a => ({ id: a.id, name: a.name, size: a.size }))
     });
-    
-    if ((!inputValue.trim() && attachments.length === 0) || isSubmitting) {
+
+    if ((!textToUse.trim() && attachments.length === 0) || isSubmitting) {
       console.log('❌ Early return - no content or already submitting');
       return;
     }
 
     setIsSubmitting(true);
     setErrorMessage('Scrubbing message...');
-    
+
     try {
       // Combine text and attachment content for scrubbing
-      let contentToScrub = inputValue.trim();
+      let contentToScrub = textToUse.trim();
       const preparedAttachments = await ensureAttachmentsReady(attachments);
       
       const attachmentContents = buildContextAttachmentBlocks(preparedAttachments);

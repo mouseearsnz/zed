@@ -2,6 +2,86 @@ import { useState, useCallback, useRef } from 'react';
 import { isTauri } from '../services/tauri-backend';
 import * as tauriBackend from '../services/tauri-backend';
 import { writeFile } from '@tauri-apps/plugin-fs';
+import { tempDir } from '@tauri-apps/api/path';
+
+/**
+ * Encode an AudioBuffer as a 16-bit PCM WAV file (16 kHz mono).
+ * Whisper requires 16 kHz mono f32/i16 PCM — we downsample here in JS.
+ */
+function encodeWav(audioBuffer: AudioBuffer): Uint8Array {
+  const TARGET_RATE = 16000;
+  const numChannels = 1;
+  const bitsPerSample = 16;
+
+  // Resample to 16 kHz mono
+  const offlineCtx = new OfflineAudioContext(
+    numChannels,
+    Math.ceil((audioBuffer.duration * TARGET_RATE)),
+    TARGET_RATE
+  );
+  const source = offlineCtx.createBufferSource();
+  source.buffer = audioBuffer;
+  source.connect(offlineCtx.destination);
+  // NOTE: OfflineAudioContext.startRendering is async — handled by caller
+  // Instead we resample manually here via linear interpolation
+  const srcRate = audioBuffer.sampleRate;
+  const srcData = audioBuffer.getChannelData(0); // mix to mono from ch0
+  // Mix all channels to mono
+  if (audioBuffer.numberOfChannels > 1) {
+    const ch1 = audioBuffer.getChannelData(1);
+    for (let i = 0; i < srcData.length; i++) {
+      srcData[i] = (srcData[i] + ch1[i]) / 2;
+    }
+  }
+
+  const ratio = srcRate / TARGET_RATE;
+  const outLen = Math.floor(srcData.length / ratio);
+  const pcm = new Int16Array(outLen);
+  for (let i = 0; i < outLen; i++) {
+    const pos = i * ratio;
+    const idx = Math.floor(pos);
+    const frac = pos - idx;
+    const a = srcData[idx] ?? 0;
+    const b = srcData[idx + 1] ?? a;
+    const sample = a + frac * (b - a);
+    pcm[i] = Math.max(-32768, Math.min(32767, Math.round(sample * 32767)));
+  }
+
+  // Build WAV container
+  const dataLen = pcm.length * 2;
+  const buffer = new ArrayBuffer(44 + dataLen);
+  const view = new DataView(buffer);
+  const write = (off: number, val: string) => {
+    for (let i = 0; i < val.length; i++) view.setUint8(off + i, val.charCodeAt(i));
+  };
+  write(0, 'RIFF');
+  view.setUint32(4, 36 + dataLen, true);
+  write(8, 'WAVE');
+  write(12, 'fmt ');
+  view.setUint32(16, 16, true);          // PCM chunk size
+  view.setUint16(20, 1, true);           // PCM format
+  view.setUint16(22, numChannels, true);
+  view.setUint32(24, TARGET_RATE, true);
+  view.setUint32(28, TARGET_RATE * numChannels * (bitsPerSample / 8), true);
+  view.setUint16(32, numChannels * (bitsPerSample / 8), true);
+  view.setUint16(34, bitsPerSample, true);
+  write(36, 'data');
+  view.setUint32(40, dataLen, true);
+  const out = new Uint8Array(buffer);
+  out.set(new Uint8Array(pcm.buffer), 44);
+  return out;
+}
+
+/**
+ * Decode any browser-recorded audio blob (WebM/Opus, etc.) to a 16kHz mono WAV.
+ */
+async function blobToWav(blob: Blob): Promise<Uint8Array> {
+  const arrayBuffer = await blob.arrayBuffer();
+  const audioCtx = new AudioContext();
+  const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+  audioCtx.close();
+  return encodeWav(audioBuffer);
+}
 
 export type VoiceInputState = 'idle' | 'recording' | 'transcribing' | 'error';
 
@@ -154,17 +234,15 @@ export function useVoiceInput(): UseVoiceInputReturn {
             return;
           }
 
+          // Decode WebM/Opus → 16kHz mono WAV (required by Whisper)
+          const wavData = await blobToWav(audioBlob);
+
           // Save to temporary file
-          const tempDir = '/tmp';
-          const fileName = `recording_${Date.now()}.webm`;
-          const filePath = `${tempDir}/${fileName}`;
-          
-          // Convert blob to array buffer and save
-          const arrayBuffer = await audioBlob.arrayBuffer();
-          const uint8Array = new Uint8Array(arrayBuffer);
-          
-          // Write file using Tauri
-          await writeFile(filePath, uint8Array);
+          const tmpDir = await tempDir();
+          const fileName = `recording_${Date.now()}.wav`;
+          const filePath = `${tmpDir}\\${fileName}`;
+
+          await writeFile(filePath, wavData);
 
           console.log('Audio saved to:', filePath);
 

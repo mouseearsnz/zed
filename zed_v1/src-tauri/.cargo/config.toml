@@ -1,0 +1,5 @@
+[build]
+# Redirect Cargo target dir to a short path to avoid Windows MAX_PATH (260 char) limit.
+# The deep whisper-rs-sys CMake build paths exceed the limit when the project lives
+# inside "Zed (windows sruff)/xed/zed/zed_v1/src-tauri/target/...".
+target-dir = "C:/t/zed"
