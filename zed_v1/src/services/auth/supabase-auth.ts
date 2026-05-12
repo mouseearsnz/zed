@@ -58,18 +58,24 @@ export const SupabaseAuth = {
   },
 
   /** Sign up with email + password. Triggers a confirmation email. */
-  async signUp(email: string, password: string): Promise<{ user: AuthUser | null; error: string | null }> {
+  async signUp(email: string, password: string): Promise<{ user: AuthUser | null; session: boolean; error: string | null }> {
     const client = getSupabaseClient();
-    if (!client) return { user: null, error: 'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in .env.' };
+    if (!client) return { user: null, session: false, error: 'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in .env.' };
     const { data, error } = await client.auth.signUp({ email, password });
 
     if (error) {
       console.error('[Auth] Sign-up failed:', error.message);
-      return { user: null, error: error.message };
+      return { user: null, session: false, error: error.message };
     }
 
+    // data.session is null when email confirmation is required.
+    // Only treat the user as authenticated if a real session exists.
+    const hasSession = !!data.session;
+    console.log('[Auth] Sign-up result — session:', hasSession ? 'active' : 'pending email confirmation');
+
     return {
-      user: data.user ? mapUser(data.user) : null,
+      user: hasSession && data.user ? mapUser(data.user) : null,
+      session: hasSession,
       error: null,
     };
   },

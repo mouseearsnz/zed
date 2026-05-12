@@ -47,7 +47,7 @@ export const ProjectChatArea: React.FC = () => {
   
   const { currentProject, currentThread, messages, addMessage, renameThread, documents } = useProjectStorageContext();
   const { isConfigured, getApiKey } = useApiKeys();
-  const { isReadOnly } = useEntitlement();
+  const { isReadOnly, canUseModels } = useEntitlement();
   
   // Log render summaries when messages change
   useEffect(() => {
@@ -392,11 +392,17 @@ export const ProjectChatArea: React.FC = () => {
   const sendMessage = async (messageContent: string) => {
     if (!currentProject || !currentThread || (!messageContent.trim() && attachments.length === 0)) return;
 
+    if (!canUseModels) {
+      setErrorMessage('Model calls are disabled in read-only mode. Subscribe to continue.');
+      setTimeout(() => setErrorMessage(''), 5000);
+      return;
+    }
+
     let finalMessageContent = messageContent.trim();
-    
+
     setIsSubmitting(true);
     setErrorMessage('');
-    
+
     try {
       const provider = currentProject.chat_provider as ModelProvider;
       if (!provider) {

@@ -1,4 +1,5 @@
 import { TopBarV2 } from './components/TopBar-v2';
+import logoUrl from './assets/logo.png';
 import { ProjectSidebar } from './components/ProjectSidebar';
 import { ProjectChatArea } from './components/ProjectChatArea';
 import { ChatProvider } from './contexts/ChatContext';
@@ -7,6 +8,7 @@ import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { EntitlementProvider } from './contexts/EntitlementContext';
 import { LoginScreen } from './components/LoginScreen';
 import { SubscriptionBanner } from './components/SubscriptionBanner';
+import { TrialWelcomeModal } from './components/TrialWelcomeModal';
 import { SupabaseAuth } from './services/auth/supabase-auth';
 
 // Load development tools
@@ -46,7 +48,7 @@ function AuthGate() {
     return (
       <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#f9fafb' }}>
         <div style={{ textAlign: 'center' }}>
-          <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>⏳</div>
+          <img src={logoUrl} alt="Loading" className="animate-spin" style={{ width: '3rem', height: '3rem', marginBottom: '0.5rem' }} />
           <p style={{ color: '#6b7280', fontSize: '0.875rem' }}>Loading...</p>
         </div>
       </div>
@@ -61,6 +63,7 @@ function AuthGate() {
   // Logged in — show main app with entitlement enforcement
   return (
     <EntitlementProvider>
+      <TrialWelcomeModal />
       <SubscriptionBanner />
       <MainApp />
     </EntitlementProvider>

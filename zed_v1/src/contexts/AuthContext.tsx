@@ -15,7 +15,7 @@ import { clearEntitlementCache } from '../services/subscription/entitlement-serv
 import type { AuthUser, AuthState } from '../types/subscription';
 
 interface AuthContextType extends AuthState {
-  signUp: (email: string, password: string) => Promise<{ error: string | null }>;
+  signUp: (email: string, password: string) => Promise<{ error: string | null; session?: boolean }>;
   signIn: (email: string, password: string) => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
 }
@@ -104,10 +104,13 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       return { error: result.error };
     }
 
+    // If email confirmation is required, result.session is false and result.user
+    // is null. Stay on the login screen — LoginScreen already shows the
+    // "Check your email" success message.
     setState({
       user: result.user,
       isLoading: false,
-      isAuthenticated: !!result.user,
+      isAuthenticated: result.session,
       error: null,
     });
     return { error: null };

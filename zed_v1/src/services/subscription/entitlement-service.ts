@@ -178,6 +178,27 @@ export function getCachedEntitlement(userId: string): EntitlementState | null {
   return expiredGraceState('Cached entitlement has expired');
 }
 
+// ── Trial prompt helpers ────────────────────────────────────────────────
+
+/**
+ * Mark the trial welcome prompt as seen for the current user.
+ * Calls the `mark_trial_prompt_seen` Postgres RPC (SECURITY DEFINER),
+ * which only updates `has_seen_trial_prompt` on the caller's own row.
+ */
+export async function markTrialPromptSeen(): Promise<void> {
+  const client = SupabaseAuth.getClient();
+  if (!client) {
+    console.warn('[Entitlement] Cannot mark trial prompt seen — Supabase not configured');
+    return;
+  }
+
+  const { error } = await client.rpc('mark_trial_prompt_seen');
+  if (error) {
+    console.error('[Entitlement] Failed to mark trial prompt seen:', error.message);
+    throw error;
+  }
+}
+
 // ── Stripe checkout helper ──────────────────────────────────────────────
 
 /**
@@ -225,6 +246,8 @@ function responseToState(response: EntitlementResponse, isOfflineGrace: boolean)
     canCreateChat: response.can_create_chat,
     canCreateProject: response.can_create_project,
     isReadOnly: mode === 'read_only',
+    canUseModels: response.can_use_models ?? mode !== 'read_only',
+    hasSeenTrialPrompt: response.has_seen_trial_prompt ?? true,
     trialEndsAt: response.trial_ends_at ? new Date(response.trial_ends_at) : null,
     currentPeriodEndsAt: response.current_period_ends_at ? new Date(response.current_period_ends_at) : null,
     isOfflineGrace,
@@ -244,6 +267,8 @@ function expiredGraceState(error: string): EntitlementState {
     canCreateChat: false,
     canCreateProject: false,
     isReadOnly: true,
+    canUseModels: false,
+    hasSeenTrialPrompt: true, // Don't show modal when in error/expired state
     trialEndsAt: null,
     currentPeriodEndsAt: null,
     isOfflineGrace: false,
@@ -254,16 +279,21 @@ function expiredGraceState(error: string): EntitlementState {
   };
 }
 
-/** Initial loading state before any check has been performed */
+/** Initial loading state before any check has been performed.
+ *  isReadOnly is false so users are not blocked during the async check.
+ *  canCreateChat/Project is false to prevent accidental creates in the
+ *  brief window before we know the real entitlement. */
 export function initialEntitlementState(): EntitlementState {
   return {
     isLoaded: false,
     isChecking: true,
-    status: 'expired',
-    mode: 'read_only',
+    status: 'trialing',
+    mode: 'full',
     canCreateChat: false,
     canCreateProject: false,
-    isReadOnly: true,
+    isReadOnly: false,
+    canUseModels: false,
+    hasSeenTrialPrompt: true, // Don't show modal until we have real data
     trialEndsAt: null,
     currentPeriodEndsAt: null,
     isOfflineGrace: false,

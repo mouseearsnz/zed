@@ -16,6 +16,7 @@ import {
   getCachedEntitlement,
   initialEntitlementState,
   createCheckoutSession,
+  markTrialPromptSeen as markTrialPromptSeenService,
 } from '../services/subscription/entitlement-service';
 import type { EntitlementState } from '../types/subscription';
 import { REVALIDATION_INTERVAL_MS } from '../types/subscription';
@@ -25,6 +26,8 @@ interface EntitlementContextType extends EntitlementState {
   revalidate: () => Promise<void>;
   /** Open a Stripe Checkout session in the user's browser */
   startCheckout: () => Promise<void>;
+  /** Mark the trial welcome prompt as seen (called when user dismisses modal) */
+  dismissTrialPrompt: () => Promise<void>;
 }
 
 const EntitlementContext = createContext<EntitlementContextType | undefined>(undefined);
@@ -39,6 +42,8 @@ const DEFAULT_ENTITLEMENT: EntitlementContextType = {
   canCreateChat: true,
   canCreateProject: true,
   isReadOnly: false,
+  canUseModels: true,
+  hasSeenTrialPrompt: true,
   trialEndsAt: null,
   currentPeriodEndsAt: null,
   isOfflineGrace: false,
@@ -48,6 +53,7 @@ const DEFAULT_ENTITLEMENT: EntitlementContextType = {
   error: null,
   revalidate: async () => {},
   startCheckout: async () => {},
+  dismissTrialPrompt: async () => {},
 };
 
 export function useEntitlement(): EntitlementContextType {
@@ -143,10 +149,23 @@ export const EntitlementProvider: React.FC<{ children: ReactNode }> = ({ childre
     }
   }, []);
 
+  const dismissTrialPrompt = useCallback(async () => {
+    // Optimistically update local state so the modal closes immediately
+    setState(prev => ({ ...prev, hasSeenTrialPrompt: true }));
+    try {
+      await markTrialPromptSeenService();
+    } catch (err) {
+      console.error('[Entitlement] Failed to persist trial prompt dismissal:', err);
+      // Non-fatal: the modal won't reappear until the next server check
+      // because we already flipped local state optimistically.
+    }
+  }, []);
+
   const value: EntitlementContextType = {
     ...state,
     revalidate,
     startCheckout,
+    dismissTrialPrompt,
   };
 
   return (

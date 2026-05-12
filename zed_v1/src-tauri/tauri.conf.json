@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "zed_v1",
+  "productName": "Xed",
   "version": "0.1.0",
-  "identifier": "com.zed.zed-v1",
+  "identifier": "com.zedworks.xed",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -13,7 +13,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "zed_v1",
+        "title": "Xed",
         "width": 800,
         "height": 600,
         "maximizable": true,
@@ -22,7 +22,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; media-src 'self' mediastream: blob:; connect-src 'self' https://api.openai.com https://api.anthropic.com https://generativelanguage.googleapis.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';"
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; media-src 'self' mediastream: blob:; connect-src 'self' https://api.openai.com https://api.anthropic.com https://generativelanguage.googleapis.com https://ivctpcivihdcfbssagzf.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';"
     }
   },
   "bundle": {
@@ -30,7 +30,8 @@
     "targets": "all",
     "resources": [
       "models/all-MiniLM-L6-v2/model.onnx",
-      "models/all-MiniLM-L6-v2/tokenizer.json"
+      "models/all-MiniLM-L6-v2/tokenizer.json",
+      "models/whisper-base.bin"
     ],
     "icon": [
       "icons/32x32.png",

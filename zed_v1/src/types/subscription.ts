@@ -22,12 +22,16 @@ export type EntitlementMode = 'full' | 'read_only';
 export interface EntitlementResponse {
   subscription_status: SubscriptionStatus;
   mode: EntitlementMode;
-  trial_ends_at: string | null;       // ISO 8601
+  trial_ends_at: string | null;          // ISO 8601
   current_period_ends_at: string | null; // ISO 8601
   can_create_chat: boolean;
   can_create_project: boolean;
-  last_validated_at: string;           // ISO 8601
-  offline_grace_until: string;         // ISO 8601 (last_validated_at + 3 days)
+  /** Whether the user is allowed to make model API calls */
+  can_use_models: boolean;
+  /** False until the user dismisses the first-login trial info modal */
+  has_seen_trial_prompt: boolean;
+  last_validated_at: string;             // ISO 8601
+  offline_grace_until: string;           // ISO 8601 (last_validated_at + 3 days)
 }
 
 /**
@@ -57,6 +61,10 @@ export interface EntitlementState {
   canCreateProject: boolean;
   /** Is the user in read-only mode? */
   isReadOnly: boolean;
+  /** Whether the user can make model API calls */
+  canUseModels: boolean;
+  /** False until the user dismisses the first-login trial info modal */
+  hasSeenTrialPrompt: boolean;
   /** When the trial ends (null if not trialing) */
   trialEndsAt: Date | null;
   /** When the current billing period ends */
