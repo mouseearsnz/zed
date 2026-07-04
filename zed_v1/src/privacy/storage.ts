@@ -1,4 +1,4 @@
-import { PrivacySettings, PrivacyStorage as PrivacyStorageType, CustomPhraseRule } from './types';
+import { PrivacySettings, PrivacyStorage as PrivacyStorageType, CustomPhraseRule, PrivacyRule } from './types';
 import { DEFAULT_PRIVACY_SETTINGS, PRIVACY_STORAGE_KEY, CUSTOM_PHRASE_STORAGE_KEY } from './defaults';
 
 export class PrivacyStorageManager {
@@ -141,8 +141,8 @@ export class PrivacyStorageManager {
   async updateCustomPhrase(id: string, updates: Partial<CustomPhraseRule>): Promise<void> {
     const index = this.settings.customPhrases?.findIndex(rule => rule.id === id);
     if (index !== undefined && index > -1) {
-      this.settings.customPhrases[index] = {
-        ...this.settings.customPhrases[index],
+      this.settings.customPhrases![index] = {
+        ...this.settings.customPhrases![index],
         ...updates,
         updatedAt: new Date().toISOString()
       };

@@ -1,4 +1,4 @@
-import { PrivacySettings, PrivacyRule, PrivacyCategories, CustomPhraseRule } from './types';
+import { PrivacySettings, PrivacyRule } from './types';
 
 export const CUSTOM_PHRASE_STORAGE_KEY = 'zed_custom_phrase_rules_v1';
 

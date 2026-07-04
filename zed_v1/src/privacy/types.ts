@@ -80,15 +80,6 @@ export type ScrubResult = {
   breakdown?: Record<string, number>;
 };
 
-export interface PrivacySettings {
-  enabledGlobally: boolean;
-  rulesCount: number;
-  enabledRules: string[];
-  allowlist: string[];
-  categories: PrivacyCategories;
-  customPhrases?: CustomPhraseRule[];
-}
-
 // Helper: generate default CUSTOM name
 export function generateNextCustomName(existing: CustomPhraseRule[], listType: "allow" | "block"): string {
   // Consider only existing item names matching the correct prefix for this listType
@@ -146,6 +137,7 @@ export interface PrivacySettings {
   includeMatchedTextInAudit: boolean;
   rules: PrivacyRule[];
   categories: PrivacyCategories; // Category-based toggles
+  customPhrases?: CustomPhraseRule[];
 }
 
 export interface PrivacyStorage {

@@ -41,6 +41,8 @@ const harness = {
       current_period_ends_at: null,
       can_create_chat: true,
       can_create_project: true,
+      can_use_models: true,
+      has_seen_trial_prompt: false,
       last_validated_at: now(),
       offline_grace_until: daysFromNow(3),
     });
@@ -55,6 +57,8 @@ const harness = {
       current_period_ends_at: daysFromNow(30),
       can_create_chat: true,
       can_create_project: true,
+      can_use_models: true,
+      has_seen_trial_prompt: true,
       last_validated_at: now(),
       offline_grace_until: daysFromNow(3),
     });
@@ -69,6 +73,8 @@ const harness = {
       current_period_ends_at: null,
       can_create_chat: false,
       can_create_project: false,
+      can_use_models: false,
+      has_seen_trial_prompt: true,
       last_validated_at: now(),
       offline_grace_until: daysFromNow(3),
     });
@@ -83,6 +89,8 @@ const harness = {
       current_period_ends_at: daysFromNow(10),
       can_create_chat: true,
       can_create_project: true,
+      can_use_models: true,
+      has_seen_trial_prompt: true,
       last_validated_at: now(),
       offline_grace_until: daysFromNow(3),
     });
@@ -97,6 +105,8 @@ const harness = {
       current_period_ends_at: daysFromNow(-2),
       can_create_chat: false,
       can_create_project: false,
+      can_use_models: false,
+      has_seen_trial_prompt: true,
       last_validated_at: now(),
       offline_grace_until: daysFromNow(3),
     });
@@ -111,6 +121,8 @@ const harness = {
       current_period_ends_at: daysFromNow(20),
       can_create_chat: true,
       can_create_project: true,
+      can_use_models: true,
+      has_seen_trial_prompt: true,
       last_validated_at: daysFromNow(-1),
       offline_grace_until: daysFromNow(2),
     });
@@ -125,6 +137,8 @@ const harness = {
       current_period_ends_at: daysFromNow(5),
       can_create_chat: true,
       can_create_project: true,
+      can_use_models: true,
+      has_seen_trial_prompt: true,
       last_validated_at: now(),
       offline_grace_until: daysFromNow(3),
     });

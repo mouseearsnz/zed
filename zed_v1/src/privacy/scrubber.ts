@@ -1,4 +1,4 @@
-import { PrivacyRule, RedactionSpan, ScrubberResult, PrivacySettings, PrivacyType, PrivacyCategory } from './types';
+import { PrivacyRule, RedactionSpan, ScrubberResult, PrivacySettings, PrivacyType } from './types';
 import { PrivacyStorageManager } from './storage';
 
 interface Match {
@@ -229,7 +229,7 @@ export class PrivacyScrubber {
             rule,
             type: rule.type,
             rawMatch: matchedText,
-            normalizedKey: this.normalizeValue(matchedText),
+            normalizedKey: this.normalizeValue(matchedText, rule.type),
             tier: PrivacyScrubber.PRIVACY_TYPE_INFO[rule.type]?.tier || 1,
             label: PrivacyScrubber.PRIVACY_TYPE_INFO[rule.type]?.label || rule.type
           });
@@ -390,9 +390,9 @@ export class PrivacyScrubber {
    * Apply replacements from end to start to preserve indices
    */
   private applyReplacements(
-    text: string, 
-    spans: RedactionSpan[], 
-    settings: PrivacySettings
+    text: string,
+    spans: RedactionSpan[],
+    _settings: PrivacySettings
   ): { sanitised: string; spans: RedactionSpan[] } {
     if (this.DEBUG_SCRUBBER) {
       console.log('\n--- PHASE 4: APPLYING REPLACEMENTS ---');
@@ -672,7 +672,10 @@ export class PrivacyScrubber {
           start: match.index,
           end: match.index + matchedText.length,
           text: matchedText,
-          rule
+          rule,
+          type: rule.type,
+          rawMatch: matchedText,
+          normalizedKey: this.normalizeValue(matchedText, rule.type),
         });
       }
 

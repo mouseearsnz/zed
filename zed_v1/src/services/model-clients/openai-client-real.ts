@@ -22,6 +22,10 @@ export class OpenAIClientReal extends BaseModelClient {
     return 'gpt-3.5-turbo';
   }
 
+  async getAvailableModels(_apiKey: string): Promise<string[]> {
+    return ['gpt-4o', 'gpt-4o-mini', 'gpt-4-turbo', 'gpt-4', 'gpt-3.5-turbo'];
+  }
+
   async sendMessage(messages: any[], apiKey: string, options?: any): Promise<string> {
     // Validate API key
     if (!this.validateApiKey(apiKey)) {
@@ -68,9 +72,9 @@ export class OpenAIClientReal extends BaseModelClient {
    * Stream messages from OpenAI (future implementation)
    */
   async sendMessageStream(
-    messages: any[], 
-    apiKey: string, 
-    onChunk: (chunk: string) => void,
+    messages: any[],
+    apiKey: string,
+    _onChunk: (chunk: string) => void,
     options?: any
   ): Promise<string> {
     // TODO: Implement streaming in future version

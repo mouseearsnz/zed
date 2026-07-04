@@ -1,6 +1,15 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { RedactionSpan } from '../../privacy/types';
 import './RedactionColors.css';
+
+function getTierColor(tier: number): string {
+  switch (tier) {
+    case 4: return 'bg-red-100 text-red-700';
+    case 3: return 'bg-orange-100 text-orange-700';
+    case 2: return 'bg-yellow-100 text-yellow-700';
+    default: return 'bg-gray-100 text-gray-700';
+  }
+}
 
 interface PrivacyLegendProps {
   spans: RedactionSpan[];

@@ -1,4 +1,4 @@
-import { ChatHistory, ChatMessage } from '../types';
+import { ChatHistory } from '../types';
 
 /**
  * Browser-compatible storage using localStorage

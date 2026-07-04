@@ -148,19 +148,6 @@ export function PrivacyRulesEditor({ onSettingsChange }: PrivacyRulesEditorProps
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">
-                    Replacement Text
-                  </label>
-                  <input
-                    type="text"
-                    value={rule.replacement}
-                    onChange={(e) => handleRuleChange(rule.id, { replacement: e.target.value })}
-                    className="w-full px-2 py-1 text-xs border rounded"
-                    disabled={!rule.enabled}
-                  />
-                </div>
-
                 <div className="flex items-center space-x-4">
                   <label className="flex items-center space-x-1">
                     <input

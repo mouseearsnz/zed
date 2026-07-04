@@ -61,7 +61,11 @@ export const SupabaseAuth = {
   async signUp(email: string, password: string): Promise<{ user: AuthUser | null; session: boolean; error: string | null }> {
     const client = getSupabaseClient();
     if (!client) return { user: null, session: false, error: 'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in .env.' };
-    const { data, error } = await client.auth.signUp({ email, password });
+    const { data, error } = await client.auth.signUp({
+      email,
+      password,
+      options: { emailRedirectTo: 'https://xedapp.com/confirmed' },
+    });
 
     if (error) {
       console.error('[Auth] Sign-up failed:', error.message);

@@ -2,7 +2,6 @@ import { useState, useCallback, useEffect } from 'react';
 import { privacyScrubber } from '../privacy/scrubber';
 import { scrubWithCustomPhrases } from '../privacy/custom-scrubber';
 import { ScrubberResult, PrivacySettings } from '../privacy/types';
-import { PrivacyStorageManager } from '../privacy/storage';
 
 interface PrivacyScrubberState {
   isScrubbing: boolean;
@@ -31,10 +30,6 @@ export function usePrivacyScrubber(): PrivacyScrubberState & PrivacyScrubberActi
     originalText: '',
     error: null
   });
-
-  const getCurrentSettings = useCallback(() => {
-    return privacyScrubber.getSettings();
-  }, []);
 
   // Listen for privacy settings changes
   useEffect(() => {

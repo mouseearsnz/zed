@@ -1,4 +1,4 @@
-import { CustomPhraseRule, ScrubResult, MatchType } from "./types";
+import { CustomPhraseRule, ScrubResult } from "./types";
 
 // Re-export CustomPhraseRule for other modules
 export type { CustomPhraseRule };
@@ -119,7 +119,7 @@ export function scrubWithCustomPhrases(
   blockRules: CustomPhraseRule[]
 ): ScrubResult {
   // Step 1: Apply allowlist protection first
-  const { protectedText, restoreMap } = applyAllowlistProtection(input, allowRules);
+  const { protectedText } = applyAllowlistProtection(input, allowRules);
   
   // Step 2: Apply blocklist redaction last
   const finalResult = applyBlocklistRedaction(protectedText, blockRules);

@@ -45,7 +45,7 @@ export const ProjectSettings: React.FC<ProjectSettingsProps> = ({
   
   // Use dynamic model fetching
   const { getModelsForProvider, isLoadingModels } = useModelSelection();
-  const { getApiKey } = useApiKeys();
+  useApiKeys();
 
   useEffect(() => {
     if (project) {

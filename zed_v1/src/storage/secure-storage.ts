@@ -1,4 +1,3 @@
-import bcrypt from 'bcryptjs';
 import { ApiKeyStorage } from '../types';
 
 /**
@@ -14,18 +13,6 @@ import { ApiKeyStorage } from '../types';
  */
 export class SecureStorage {
   private static readonly STORAGE_KEY = 'zed_api_keys';
-  private static readonly SALT_ROUNDS = 10;
-
-  /**
-   * Generate encryption key from user device fingerprint
-   * In production, this should be derived from device-specific secure data
-   */
-  private static async getEncryptionKey(): Promise<string> {
-    // For MVP, use a simple device fingerprint
-    // TODO: Replace with proper device-specific secure data
-    const fingerprint = await navigator.userAgent + new Date().toISOString().slice(0, 10);
-    return bcrypt.hash(fingerprint, this.SALT_ROUNDS);
-  }
 
   /**
    * Encrypt and store API keys

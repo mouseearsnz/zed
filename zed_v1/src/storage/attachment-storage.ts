@@ -16,7 +16,8 @@ export interface AttachmentSettings {
  * Follows the same patterns as BrowserStorage and SecureStorage
  */
 export class AttachmentStorage {
-  private static readonly CACHE_KEY = 'zed_attachments';
+  private static readonly ATTACHMENTS_KEY = 'zed_attachments';
+  private static readonly ATTACHMENT_CACHE_KEY = 'zed_attachment_cache';
   private static readonly SETTINGS_KEY = 'zed_attachment_settings';
 
   /**

@@ -25,7 +25,6 @@ export interface ApiKeysState {
  */
 export class ApiKeysManager {
   private static readonly STORAGE_KEY = 'zed_api_keys_v2';
-  private static readonly ENCRYPTION_KEY = 'zed_encryption_key';
 
   /**
    * Get all API keys configuration

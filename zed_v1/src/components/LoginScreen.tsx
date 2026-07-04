@@ -14,8 +14,6 @@ export const LoginScreen: React.FC = () => {
   const [password, setPassword] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
   const [signUpSuccess, setSignUpSuccess] = useState(false);
-  const [showPrivacyModal, setShowPrivacyModal] = useState(false);
-  const [privacyChoice, setPrivacyChoice] = useState<'yes' | 'no' | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,30 +33,16 @@ export const LoginScreen: React.FC = () => {
         setLocalError('Password must be at least 6 characters.');
         return;
       }
-      // Show the privacy policy consent modal before proceeding
-      setPrivacyChoice(null);
-      setShowPrivacyModal(true);
-    }
-  };
-
-  const handlePrivacyConfirm = async () => {
-    setShowPrivacyModal(false);
-
-    if (privacyChoice === 'no' || !privacyChoice) {
-      // User declined — go back to sign-in screen
-      setMode('signin');
-      setLocalError(null);
-      setEmail('');
-      setPassword('');
-      return;
-    }
-
-    // User agreed — proceed with sign-up
-    const { error } = await signUp(email.trim(), password);
-    if (error) {
-      setLocalError(error);
-    } else {
-      setSignUpSuccess(true);
+      const { error } = await signUp(email.trim(), password);
+      if (error) {
+        setLocalError(error);
+      } else {
+        // Switch to sign-in mode so the user sees the login form with the
+        // "check your email" confirmation message.
+        setMode('signin');
+        setPassword('');
+        setSignUpSuccess(true);
+      }
     }
   };
 
@@ -166,66 +150,6 @@ export const LoginScreen: React.FC = () => {
           30-day free trial. Then $2/month. Cancel anytime.
         </p>
       </div>
-
-      {/* ── Privacy Policy Consent Modal ──────────────────────────────── */}
-      {showPrivacyModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-          <div className="bg-white rounded-xl shadow-lg border border-gray-200 p-6 w-full max-w-md mx-4">
-            <h3 className="text-lg font-semibold text-gray-900 mb-2">Privacy Policy</h3>
-            <p className="text-sm text-gray-600 mb-4">
-              Before creating your account, please review and agree to our privacy policy.
-              Your data is stored locally on your device. We collect only what is necessary
-              to manage your account and subscription.
-            </p>
-
-            {/* TODO: Replace with a link to your actual privacy policy */}
-            <div className="mb-4 p-3 bg-gray-50 border border-gray-200 rounded-lg text-xs text-gray-500 max-h-32 overflow-y-auto">
-              <p className="font-medium mb-1">Privacy Policy (Placeholder)</p>
-              <p>
-                This is a placeholder for the full privacy policy. It should describe what
-                data is collected, how it is used, how it is stored, and the user's rights
-                regarding their data. Replace this text with your actual privacy policy
-                before going to production.
-              </p>
-            </div>
-
-            <p className="text-sm font-medium text-gray-700 mb-3">
-              Do you agree to the privacy policy?
-            </p>
-
-            <div className="space-y-2 mb-5">
-              <label className="flex items-center gap-3 cursor-pointer">
-                <input
-                  type="radio"
-                  name="privacy-consent"
-                  checked={privacyChoice === 'yes'}
-                  onChange={() => setPrivacyChoice('yes')}
-                  className="w-4 h-4 text-blue-600"
-                />
-                <span className="text-sm text-gray-700">Yes, I agree to the privacy policy</span>
-              </label>
-              <label className="flex items-center gap-3 cursor-pointer">
-                <input
-                  type="radio"
-                  name="privacy-consent"
-                  checked={privacyChoice === 'no'}
-                  onChange={() => setPrivacyChoice('no')}
-                  className="w-4 h-4 text-blue-600"
-                />
-                <span className="text-sm text-gray-700">No, I do not agree</span>
-              </label>
-            </div>
-
-            <button
-              onClick={handlePrivacyConfirm}
-              disabled={!privacyChoice || isLoading}
-              className="w-full py-2 px-4 bg-slate-800 text-white text-sm font-medium rounded-lg hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-            >
-              {isLoading ? 'Please wait...' : 'Continue'}
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

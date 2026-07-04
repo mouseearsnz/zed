@@ -9,6 +9,7 @@ import { EntitlementProvider } from './contexts/EntitlementContext';
 import { LoginScreen } from './components/LoginScreen';
 import { SubscriptionBanner } from './components/SubscriptionBanner';
 import { TrialWelcomeModal } from './components/TrialWelcomeModal';
+import { PrivacyEulaModal } from './components/PrivacyEulaModal';
 import { SupabaseAuth } from './services/auth/supabase-auth';
 
 // Load development tools
@@ -63,6 +64,7 @@ function AuthGate() {
   // Logged in — show main app with entitlement enforcement
   return (
     <EntitlementProvider>
+      <PrivacyEulaModal />
       <TrialWelcomeModal />
       <SubscriptionBanner />
       <MainApp />

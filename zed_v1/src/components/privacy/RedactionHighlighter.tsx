@@ -119,7 +119,7 @@ export function RedactionSummary({ spans, className = '' }: RedactionSummaryProp
       </div>
 
       <div className="space-y-1">
-        {typeCounts.map(({ type, count, tier, label, sampleToken }) => (
+        {typeCounts.map(({ type, count, label, sampleToken }) => (
           <div key={type} className="flex items-center justify-between text-xs bg-gray-50 px-2 py-1 rounded">
             <span className="font-mono">{label}</span>
             <span className="flex items-center space-x-2">
