@@ -49,6 +49,17 @@ const tier1Rules: PrivacyRule[] = [
     category: 'apiKeys'
   },
   {
+    id: 'huggingface-api-key',
+    name: 'Hugging Face API Tokens',
+    description: 'Hugging Face API token format',
+    pattern: '\\bhf_[A-Za-z0-9_-]{20,}\\b',
+    type: 'API_KEY',
+    priority: 100,
+    enabled: true,
+    caseInsensitive: false,
+    category: 'apiKeys'
+  },
+  {
     id: 'bearer-token',
     name: 'Bearer Tokens',
     description: 'Authorization bearer tokens',

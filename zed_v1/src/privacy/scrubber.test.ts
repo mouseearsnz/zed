@@ -102,6 +102,19 @@ async function run(): Promise<void> {
   const highEntropyToken = 'A'.repeat(40);
   await expectApiKeyDetected('generic high-entropy token', highEntropyToken);
 
+  console.log('\n=== Hugging Face API token detection ===');
+
+  await expectApiKeyDetected('standard token', 'hf_A7kLmN9pQrStUvWxYz1234567890AbCdEfGhIjKlMnOp');
+  await expectApiKeyDetected('standard token 2', 'hf_Bx9QwErTyUiOpAsDfGhJkLzXcVbNm1234567890QwErTy');
+  await expectApiKeyDetected('with underscores', 'hf_AbCdEf_1234567890_QwErTyUiOpAsDfGhJkLmNo');
+  await expectApiKeyDetected('with hyphens', 'hf_AbCdEf-1234567890-QwErTyUiOpAsDfGhJkLmNo');
+  await expectApiKeyDetected('with hyphens and underscores', 'hf_AbCdEf-1234_567890-QwEr_TyUiOpAsDfGhJkLmNo');
+
+  await expectApiKeyNotDetected('too short (hf_test)', 'hf_test');
+  await expectApiKeyNotDetected('too short (hf_123)', 'hf_123');
+  await expectApiKeyNotDetected('too short (hf_short_token)', 'hf_short_token');
+  await expectApiKeyNotDetected('invalid character (hf_ABC!)', 'hf_ABC!');
+
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed > 0) {
     process.exit(1);
