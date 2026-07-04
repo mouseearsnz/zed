@@ -31,13 +31,23 @@ export class PrivacyStorageManager {
           allowlist: Array.isArray(parsed.settings?.allowlist) 
             ? parsed.settings.allowlist.map((entry: string) => entry.toLowerCase().trim())
             : [],
-          // Ensure rules is always an array
-          rules: Array.isArray(parsed.settings?.rules) 
-            ? parsed.settings.rules.map((rule: any) => ({
-                ...DEFAULT_PRIVACY_SETTINGS.rules.find(r => r.id === rule.id) || rule,
-                ...rule
-              }))
-            : DEFAULT_PRIVACY_SETTINGS.rules,
+          // Ensure rules is always an array. Merge stored rules with their current
+          // defaults (so user overrides like `enabled` survive), then append any
+          // built-in rules that didn't exist yet when these settings were first saved -
+          // otherwise rules added in later app versions (e.g. google-api-key) would
+          // never reach users with pre-existing localStorage settings.
+          rules: (() => {
+            const storedRules: PrivacyRule[] = Array.isArray(parsed.settings?.rules)
+              ? parsed.settings.rules
+              : [];
+            const merged = storedRules.map((rule: any) => ({
+              ...DEFAULT_PRIVACY_SETTINGS.rules.find(r => r.id === rule.id) || rule,
+              ...rule
+            }));
+            const knownIds = new Set(merged.map(r => r.id));
+            const newDefaultRules = DEFAULT_PRIVACY_SETTINGS.rules.filter(r => !knownIds.has(r.id));
+            return [...merged, ...newDefaultRules];
+          })(),
           // Ensure categories is always present
           categories: {
             ...DEFAULT_PRIVACY_SETTINGS.categories,

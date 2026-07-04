@@ -38,6 +38,17 @@ const tier1Rules: PrivacyRule[] = [
     category: 'apiKeys'
   },
   {
+    id: 'google-api-key',
+    name: 'Google/Gemini API Keys',
+    description: 'Google API key format (includes Gemini)',
+    pattern: '\\bAIzaSy[A-Za-z0-9_-]{25,40}\\b',
+    type: 'API_KEY',
+    priority: 100,
+    enabled: true,
+    caseInsensitive: false,
+    category: 'apiKeys'
+  },
+  {
     id: 'bearer-token',
     name: 'Bearer Tokens',
     description: 'Authorization bearer tokens',
