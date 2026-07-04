@@ -44,7 +44,8 @@ export const ProjectChatArea: React.FC = () => {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const renderCount = useRef(0);
   const extractorRegistryRef = useRef(new ExtractorRegistry());
-  
+  const lastScrubInputRef = useRef<string | null>(null);
+
   const { currentProject, currentThread, messages, addMessage, renameThread, documents } = useProjectStorageContext();
   const { isConfigured, getApiKey } = useApiKeys();
   const { isReadOnly, canUseModels } = useEntitlement();
@@ -263,6 +264,7 @@ export const ProjectChatArea: React.FC = () => {
   };
 
   const handleReopenPreview = () => {
+    const currentSnapshot = `${inputValue.trim()}|${attachments.map(a => a.id).sort().join(',')}`;
     console.log('🔄 Reopening preview with current state:', {
       hasScrubberResult: !!scrubberResult,
       hasOriginalText: !!originalText,
@@ -270,9 +272,9 @@ export const ProjectChatArea: React.FC = () => {
       hasAttachments: attachments.length > 0,
       attachmentCount: attachments.length
     });
-    
-    if (scrubberResult && originalText) {
-      console.log('🔄 Reopening existing preview');
+
+    if (scrubberResult && originalText && lastScrubInputRef.current === currentSnapshot) {
+      console.log('🔄 Reopening existing preview (input unchanged since last scrub)');
       reopenPreview();
     } else if (inputValue.trim() || attachments.length > 0) {
       console.log('🔄 Scrubbing new input to show preview');
@@ -330,6 +332,12 @@ export const ProjectChatArea: React.FC = () => {
     setIsSubmitting(true);
     setErrorMessage('Scrubbing message...');
 
+    // Record what's being scrubbed so a later "Scrub" click can tell whether the
+    // composer input has changed since, rather than blindly reopening a stale result.
+    lastScrubInputRef.current = textOverride !== undefined
+      ? null
+      : `${textToUse.trim()}|${attachments.map(a => a.id).sort().join(',')}`;
+
     try {
       // Combine text and attachment content for scrubbing
       let contentToScrub = textToUse.trim();
@@ -370,14 +378,11 @@ export const ProjectChatArea: React.FC = () => {
         // No sensitive information found, but still show preview to allow user to confirm
         setErrorMessage('No sensitive information found, but you can still review the message.');
         setTimeout(() => setErrorMessage(''), 3000);
-        
-        // Force show preview even if no redactions found
-        // We need to manually trigger the preview since the hook only shows it for redactions
-        setTimeout(() => {
-          if (scrubberResult && originalText === contentToScrub) {
-            reopenPreview();
-          }
-        }, 100);
+
+        // Force show preview even if no redactions found.
+        // reopenPreview() reads state via a setState updater, so it always sees the
+        // just-committed result from scrubText() above rather than a stale closure.
+        reopenPreview();
       }
       
     } catch (error) {
