@@ -66,6 +66,7 @@ export interface RedactionSpan {
   tier: 1 | 2 | 3 | 4; // Privacy tier for color coding
   label: string; // Human-readable label for UI
   customColor?: string; // Candy palette key for custom phrase rules
+  source?: 'deterministic' | 'rampart'; // Which pass produced this span; undefined = deterministic
 }
 
 export interface ScrubberResult {
@@ -138,6 +139,9 @@ export interface PrivacySettings {
   rules: PrivacyRule[];
   categories: PrivacyCategories; // Category-based toggles
   customPhrases?: CustomPhraseRule[];
+  // Optional "Smart Scrub" second pass (Rampart contextual detector). Defence-in-depth
+  // on top of the deterministic rules above, off by default - see rampartAdapter.ts.
+  smartScrubEnabled: boolean;
 }
 
 export interface PrivacyStorage {

@@ -133,12 +133,31 @@ function loadModule(): Promise<RampartModule> {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function loadClassifier(): Promise<any> {
   if (!classifierPromise) {
+    const start = performance.now();
+    // Non-PII diagnostics only (model id / device / timing) - safe to log
+    // unconditionally so a failed load is never silent in a packaged build
+    // where DEBUG_RAMPART/devtools aren't available.
+    console.info(
+      '[Rampart] loading classifier: model=nationaldesignstudio/rampart (remote, huggingface.co) ' +
+        'runtime=onnxruntime-web wasm (bundled + https://cdn.jsdelivr.net) device=wasm'
+    );
     classifierPromise = loadModule()
-      .then((rampart) => rampart.loadNerClassifier({ device: 'cpu' }))
+      // Xed's privacy scrubber runs in the Tauri webview (a browser context, not
+      // Node), so the ONNX runtime backend must be "wasm" (universally supported)
+      // or "webgpu" - "cpu" is a Node-only device and fails immediately here.
+      .then((rampart) => rampart.loadNerClassifier({ device: 'wasm' }))
+      .then((classifier) => {
+        console.info(`[Rampart] classifier ready in ${(performance.now() - start).toFixed(0)}ms`);
+        return classifier;
+      })
       .catch((error) => {
         // Let the next call retry (e.g. user toggled the setting off/on again,
         // or connectivity to fetch the model weights recovered).
         classifierPromise = null;
+        console.error(
+          `[Rampart] classifier init failed after ${(performance.now() - start).toFixed(0)}ms`,
+          error
+        );
         warnUnavailableOnce(error);
         throw error;
       });

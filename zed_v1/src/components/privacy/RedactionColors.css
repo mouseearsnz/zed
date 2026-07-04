@@ -361,6 +361,13 @@
   transition: background-color 0.2s ease;
 }
 
+/* Smart Scrub (Rampart) detections: same type color, distinct outline so users can
+   tell an enhanced-detection redaction apart from a deterministic-rule one. */
+.privacy-source-rampart {
+  outline: 1.5px dashed #7e22ce;
+  outline-offset: 1px;
+}
+
 /* Accessibility - ensure contrast on frosted backgrounds */
 .privacy-redaction {
   position: relative;

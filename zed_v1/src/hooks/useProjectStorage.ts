@@ -255,7 +255,7 @@ export function useProjectStorage(): ProjectStorageState & ProjectStorageActions
 
   const deleteProject = useCallback(async (projectId: string) => {
     await projectService.deleteProject(projectId);
-    
+
     // If we deleted the current project, select another one
     if (state.currentProject?.id === projectId) {
       const remainingProjects = state.projects.filter(p => p.id !== projectId);
@@ -265,9 +265,10 @@ export function useProjectStorage(): ProjectStorageState & ProjectStorageActions
         // No projects left, create a new one
         await createProject('General');
       }
-    } else {
-      await refreshData();
     }
+    // Always refresh so the `projects` list drops the deleted entry
+    // (selectProject/createProject only update currentProject, not the list).
+    await refreshData();
   }, [projectService, state.currentProject, state.projects, refreshData, selectProject, createProject]);
 
   const updateProjectSettings = useCallback(async (projectId: string, settings: Partial<ProjectSettings>) => {
@@ -319,7 +320,7 @@ export function useProjectStorage(): ProjectStorageState & ProjectStorageActions
 
   const deleteThread = useCallback(async (threadId: string) => {
     await projectService.deleteThread(threadId);
-    
+
     // If we deleted the current thread, select another one
     if (state.currentThread?.id === threadId && state.currentProject) {
       const remainingThreads = state.threads.filter(t => t.id !== threadId);
@@ -329,9 +330,10 @@ export function useProjectStorage(): ProjectStorageState & ProjectStorageActions
         // No threads left, create a new one
         await createThread(state.currentProject.id, 'Main');
       }
-    } else {
-      await refreshData();
     }
+    // Always refresh so the `threads` list drops the deleted entry
+    // (selectThread/createThread only update currentThread, not the list).
+    await refreshData();
   }, [projectService, state.currentThread, state.threads, state.currentProject, refreshData, selectThread, createThread]);
 
   // Message actions

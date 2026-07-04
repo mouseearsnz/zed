@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { PrivacyStorageManager } from '../../privacy/storage';
 import { PrivacySettings, PrivacyCategories, PrivacyCategory } from '../../privacy/types';
+import { privacyScrubber } from '../../privacy/scrubber';
 import { CustomPhrases } from '../CustomPhrases';
 
 interface PrivacySettingsModalProps {
@@ -19,6 +20,7 @@ interface CategoryConfig {
 export function PrivacySettingsModal({ isOpen, onClose, embedded = false }: PrivacySettingsModalProps) {
   const [settings, setSettings] = useState<PrivacySettings | null>(null);
   const [localCategories, setLocalCategories] = useState<PrivacyCategories | null>(null);
+  const [smartScrubStatus, setSmartScrubStatus] = useState<'idle' | 'checking' | 'available' | 'unavailable'>('idle');
   const modalRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
@@ -30,6 +32,17 @@ export function PrivacySettingsModal({ isOpen, onClose, embedded = false }: Priv
       setLocalCategories(currentSettings.categories);
       // Store current focus element
       previousFocusRef.current = document.activeElement as HTMLElement;
+
+      // Non-blocking availability check so a stale "available" badge never lingers
+      // from a previous session if the model/package can no longer be loaded.
+      if (currentSettings.smartScrubEnabled) {
+        setSmartScrubStatus('checking');
+        privacyScrubber.isSmartScrubAvailable().then((available) => {
+          setSmartScrubStatus(available ? 'available' : 'unavailable');
+        });
+      } else {
+        setSmartScrubStatus('idle');
+      }
     }
   }, [isOpen]);
 
@@ -81,6 +94,28 @@ export function PrivacySettingsModal({ isOpen, onClose, embedded = false }: Priv
     await storage.updateSettings({ enabledGlobally: nextEnabledGlobally, categories: updatedCategories });
     setSettings(updatedSettings);
     setLocalCategories(updatedCategories);
+  };
+
+  const handleSmartScrubToggle = async () => {
+    if (!settings) return;
+
+    const nextEnabled = !settings.smartScrubEnabled;
+    const storage = PrivacyStorageManager.getInstance();
+    const updatedSettings = {
+      ...settings,
+      smartScrubEnabled: nextEnabled
+    };
+
+    await storage.updateSettings({ smartScrubEnabled: nextEnabled });
+    setSettings(updatedSettings);
+
+    if (nextEnabled) {
+      setSmartScrubStatus('checking');
+      const available = await privacyScrubber.isSmartScrubAvailable();
+      setSmartScrubStatus(available ? 'available' : 'unavailable');
+    } else {
+      setSmartScrubStatus('idle');
+    }
   };
 
   const handleCategoryToggle = async (category: PrivacyCategory) => {
@@ -254,7 +289,7 @@ export function PrivacySettingsModal({ isOpen, onClose, embedded = false }: Priv
             <div className="flex items-start space-x-3">
               <div className="w-8 h-8 bg-green-500 rounded-full flex items-center justify-center flex-shrink-0">
                 <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 2C6.48 2 2 6.48S2 12 6.48 2 12s6.48-2-12-2-6.48-2-12c0 6.48-2 12s-2 6.48-2 12c3.58 0 6.48-6.48 6.48-6.48 6.48-12c0 6.48-2 12s-2 6.48-2 12z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
               </div>
               <div>
@@ -294,6 +329,63 @@ export function PrivacySettingsModal({ isOpen, onClose, embedded = false }: Priv
               />
               <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white peer-checked:after:bg-blue-600 peer-checked:bg-blue-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed"></div>
             </label>
+          </div>
+        </div>
+
+        <div className="mb-6">
+          <div className="p-4 bg-purple-50 rounded-lg border border-purple-200">
+            <div className="flex items-center justify-between">
+              <div className="pr-4">
+                <h3 className="text-lg font-medium text-gray-900 flex items-center gap-2">
+                  Smart Scrub
+                  <span className="text-xs font-normal bg-purple-100 text-purple-800 px-2 py-0.5 rounded">
+                    Enhanced PII Detection
+                  </span>
+                </h3>
+                <p className="text-sm text-gray-600 mt-1">
+                  Adds a local, model-based second pass (powered by{' '}
+                  <a
+                    href="https://github.com/nationaldesignstudio/rampart"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline hover:text-purple-700"
+                  >
+                    Rampart
+                  </a>
+                  ) that looks for contextual PII the rules above can miss, such as names or
+                  addresses in unusual phrasing. It runs entirely on this device - nothing is
+                  sent anywhere except the sanitised message you approve.
+                </p>
+                <p className="text-xs text-gray-500 mt-2">
+                  Defence-in-depth, not a guarantee: this is a probabilistic model and can still
+                  miss things or over-redact. The deterministic rules above always take priority
+                  when the two disagree. Always review the preview before sending.
+                </p>
+                {settings.smartScrubEnabled && smartScrubStatus === 'checking' && (
+                  <p className="text-xs text-gray-500 mt-2">Checking local model availability...</p>
+                )}
+                {settings.smartScrubEnabled && smartScrubStatus === 'unavailable' && (
+                  <p className="text-xs text-amber-700 mt-2">
+                    Could not load the local Rampart model (offline, blocked, or not installed).
+                    Falling back to the deterministic rules only - your message is still scrubbed,
+                    just without the enhanced pass.
+                  </p>
+                )}
+                {settings.smartScrubEnabled && smartScrubStatus === 'available' && (
+                  <p className="text-xs text-green-700 mt-2">Local model loaded and ready.</p>
+                )}
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer flex-shrink-0">
+                <input
+                  type="checkbox"
+                  checked={settings.smartScrubEnabled}
+                  onChange={handleSmartScrubToggle}
+                  disabled={!settings.enabledGlobally}
+                  className="sr-only peer"
+                />
+                <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-purple-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white peer-checked:after:bg-purple-600 peer-checked:bg-purple-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all disabled:opacity-50 disabled:cursor-not-allowed"></div>
+              </label>
+            </div>
           </div>
         </div>
 

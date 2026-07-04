@@ -33,19 +33,26 @@ export function RedactionHighlighter({ text, spans, className = '' }: RedactionH
     const originalText = text.substring(span.start, span.end);
     const isCustom = span.customColor != null;
     const candyColor = isCustom ? getCandyColor(span.customColor) : null;
+    const isRampart = span.source === 'rampart';
     highlightedParts.push(
       <span
         key={`redaction-${span.start}`}
-        className={isCustom ? 'privacy-redaction' : `privacy-redaction privacy-type-${span.type}`}
+        className={`${isCustom ? 'privacy-redaction' : `privacy-redaction privacy-type-${span.type}`}${isRampart ? ' privacy-source-rampart' : ''}`}
         style={candyColor ? { background: candyColor.bg, borderColor: candyColor.border, color: candyColor.text } : undefined}
-        title={`${span.label}: ${originalText}`}
+        title={`${span.label}${isRampart ? ' - Smart Scrub (Rampart)' : ''}: ${originalText}`}
       >
         <span className="font-medium">{span.token}</span>
+        {isRampart && (
+          <sup className="ml-0.5 text-[0.6rem] font-semibold text-purple-700" aria-label="Detected by Smart Scrub (Rampart)">
+            AI
+          </sup>
+        )}
 
         {/* Tooltip on hover */}
         <div className="privacy-tooltip">
           <div className="font-medium">{span.label}</div>
           {!isCustom && <div>Tier {span.tier}</div>}
+          {isRampart && <div className="text-purple-300">Smart Scrub (Rampart enhanced detection)</div>}
           <div>Original: {originalText}</div>
           <div className="absolute top-full left-1/2 transform -translate-x-1/2 -mt-1">
             <div className="border-4 border-transparent border-t-current"></div>
@@ -107,6 +114,8 @@ export function RedactionSummary({ spans, className = '' }: RedactionSummaryProp
     sampleToken: typeSpans[0]?.token || '[REDACTED]'
   }));
 
+  const rampartCount = spans.filter(s => s.source === 'rampart').length;
+
   return (
     <div className={`space-y-2 ${className}`}>
       <div className="flex items-center space-x-2 text-orange-600">
@@ -116,6 +125,11 @@ export function RedactionSummary({ spans, className = '' }: RedactionSummaryProp
         <span className="text-sm font-medium">
           {spans.length} redaction{spans.length !== 1 ? 's' : ''} applied
         </span>
+        {rampartCount > 0 && (
+          <span className="text-xs bg-purple-100 text-purple-800 px-2 py-0.5 rounded">
+            {rampartCount} via Smart Scrub
+          </span>
+        )}
       </div>
 
       <div className="space-y-1">

@@ -1,5 +1,6 @@
 import { PrivacyRule, RedactionSpan, ScrubberResult, PrivacySettings, PrivacyType } from './types';
 import { PrivacyStorageManager } from './storage';
+import { applyRampartScrub, isRampartAvailable } from './rampartAdapter';
 
 interface Match {
   start: number;
@@ -14,6 +15,7 @@ interface Match {
   matchedText?: string;
   tier?: number;
   label?: string;
+  source?: 'deterministic' | 'rampart';
 }
 
 export class PrivacyScrubber {
@@ -44,6 +46,14 @@ export class PrivacyScrubber {
     'ADDRESS': { tier: 1, label: 'Physical Address' },
     'NAME': { tier: 1, label: 'Personal Name' }
   } as const;
+
+  // Below every deterministic rule's priority (lowest is personal-name at 30,
+  // custom blocklist entries run at 110), so that if a Rampart candidate ever
+  // survives the geometric dedup in collectRampartMatches and still overlaps a
+  // deterministic match, resolveOverlaps' priority ordering prefers the
+  // deterministic rule - a second line of defence for "deterministic always
+  // wins on conflict".
+  private static readonly RAMPART_RULE_PRIORITY = 10;
 
   constructor() {
     this.storage = PrivacyStorageManager.getInstance();
@@ -85,7 +95,15 @@ export class PrivacyScrubber {
 
     // Phase 1: Collect matches for all enabled rules
     const matches = this.collectMatches(text, settings);
-    
+
+    // Phase 1.5: Optional Smart Scrub second pass (Rampart contextual detector).
+    // Off unless the user explicitly enables it. Never blocks sending on failure -
+    // any error here just means Xed falls back to the deterministic-only result,
+    // which is why Rampart is defence-in-depth, not a replacement for phases 1-4.
+    if (settings.smartScrubEnabled) {
+      await this.collectRampartMatches(text, matches, settings);
+    }
+
     // Phase 2: Resolve overlaps deterministically
     const resolvedSpans = this.resolveOverlaps(matches, settings);
     
@@ -247,6 +265,68 @@ export class PrivacyScrubber {
   }
 
   /**
+   * Smart Scrub second pass: augments deterministic matches with Rampart's
+   * contextual detections (see rampartAdapter.ts). Deterministic rules always win
+   * on conflict - candidates overlapping an existing match are dropped before this
+   * ever reaches resolveOverlaps (geometric dedup), and any surviving candidate is
+   * still assigned the lowest possible priority so resolveOverlaps prefers
+   * deterministic spans as a second line of defence.
+   *
+   * Rampart is a probabilistic local model: defence-in-depth, not a perfect privacy
+   * guarantee. Failures here (package/model unavailable, fetch blocked, etc.) are
+   * swallowed so Smart Scrub degrades to the deterministic-only result rather than
+   * blocking the user from sending.
+   */
+  private async collectRampartMatches(text: string, matches: Match[], settings: PrivacySettings): Promise<void> {
+    try {
+      const existingRanges = matches.map(m => ({ start: m.start, end: m.end }));
+      const candidates = await applyRampartScrub(text, existingRanges);
+
+      for (const candidate of candidates) {
+        if (this.isAllowlisted(candidate.rawMatch, settings.allowlist, settings.customPhrases)) {
+          if (this.DEBUG_SCRUBBER) console.log(`[Rampart] REJECTED (allowlisted): "${candidate.rawMatch}"`);
+          continue;
+        }
+
+        if (!this.isBoundarySafe(candidate.start, candidate.rawMatch, text)) {
+          if (this.DEBUG_SCRUBBER) console.log(`[Rampart] REJECTED (boundary check failed): "${candidate.rawMatch}"`);
+          continue;
+        }
+
+        const info = PrivacyScrubber.PRIVACY_TYPE_INFO[candidate.type];
+
+        matches.push({
+          start: candidate.start,
+          end: candidate.end,
+          text: candidate.rawMatch,
+          rule: {
+            id: `rampart:${candidate.rampartLabel}`,
+            name: `Smart Scrub (${candidate.rampartLabel})`,
+            description: 'Contextual PII detected by the optional Rampart enhanced detector',
+            pattern: '',
+            type: candidate.type,
+            priority: PrivacyScrubber.RAMPART_RULE_PRIORITY,
+            enabled: true,
+            caseInsensitive: false
+          },
+          type: candidate.type,
+          rawMatch: candidate.rawMatch,
+          normalizedKey: this.normalizeValue(candidate.rawMatch, candidate.type),
+          tier: info?.tier || 1,
+          label: info?.label || candidate.type,
+          source: 'rampart'
+        });
+
+        if (this.DEBUG_SCRUBBER) {
+          console.log(`[Rampart] ACCEPTED: "${candidate.rawMatch}" -> ${candidate.type} (${candidate.rampartLabel})`);
+        }
+      }
+    } catch (error) {
+      console.warn('[PrivacyScrubber] Smart Scrub (Rampart) failed - continuing with deterministic-only results.', error);
+    }
+  }
+
+  /**
    * Resolve overlaps deterministically
    */
   private resolveOverlaps(matches: Match[], settings: PrivacySettings): RedactionSpan[] {
@@ -301,6 +381,7 @@ export class PrivacyScrubber {
           tier: (match.tier ?? typeInfo?.tier ?? 1) as 1 | 2 | 3 | 4,
           label: match.customLabel ?? match.label ?? typeInfo?.label ?? match.rule.type,
           customColor: match.customColor,
+          source: match.source,
         });
       }
     }
@@ -620,6 +701,15 @@ export class PrivacyScrubber {
     // Safe if both sides are not word characters (we're at boundaries)
     return (!wordChars.includes(before) || before === '') && 
            (!wordChars.includes(after) || after === '');
+  }
+
+  /**
+   * Whether the optional Rampart Smart Scrub model loaded successfully. Used by
+   * settings UI to show a non-fatal warning when Smart Scrub is enabled but the
+   * model/package could not be loaded (offline, blocked fetch, not installed).
+   */
+  async isSmartScrubAvailable(): Promise<boolean> {
+    return isRampartAvailable();
   }
 
   /**

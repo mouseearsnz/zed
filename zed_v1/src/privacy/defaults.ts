@@ -301,6 +301,9 @@ export const DEFAULT_PRIVACY_SETTINGS: PrivacySettings = {
   previewBeforeSend: true,
   allowlist: [],
   includeMatchedTextInAudit: false,
+  // Off by default: Rampart is an optional, separately-installed model-based
+  // detector. Users opt in explicitly via Privacy Settings.
+  smartScrubEnabled: false,
   rules: allRules,
   categories: {
     name: true,            // Personal names (user-defined rules only)
