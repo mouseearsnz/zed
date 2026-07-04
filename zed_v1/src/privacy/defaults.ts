@@ -60,6 +60,22 @@ const tier1Rules: PrivacyRule[] = [
     category: 'apiKeys'
   },
   {
+    id: 'deepseek-api-key',
+    name: 'DeepSeek API Keys',
+    // Named context (DEEPSEEK_API_KEY=...) is tried first so the redaction is attributed to
+    // DeepSeek with confidence. The bare sk-... fallback catches keys with no surrounding name,
+    // same as the other bare-key rules in this tier - it's listed after openai/anthropic/google
+    // above so a full-span tie (e.g. an Anthropic sk-ant-api... key also fits this bare pattern)
+    // resolves in favour of the more specific existing rule rather than DeepSeek.
+    description: 'DeepSeek API key format (sk-...), preferring DEEPSEEK_API_KEY=... context',
+    pattern: '\\bDEEPSEEK_API_KEY\\s*[:=]\\s*sk-[A-Za-z0-9_-]{20,}\\b|\\bsk-[A-Za-z0-9_-]{20,}\\b',
+    type: 'API_KEY',
+    priority: 100,
+    enabled: true,
+    caseInsensitive: false,
+    category: 'apiKeys'
+  },
+  {
     id: 'bearer-token',
     name: 'Bearer Tokens',
     description: 'Authorization bearer tokens',

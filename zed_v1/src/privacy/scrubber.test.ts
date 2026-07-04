@@ -61,6 +61,13 @@ async function expectApiKeyNotDetected(label: string, key: string): Promise<void
   assert(!matched, `${label}: "${key}" NOT detected as API_KEY`);
 }
 
+async function expectApiKeyRule(label: string, key: string, expectedRuleId: string): Promise<void> {
+  const text = `Here is the key: ${key} - please keep it secret.`;
+  const result = await privacyScrubber.scrub(text);
+  const span = result.spans.find(s => s.type === 'API_KEY' && s.rawMatch === key);
+  assert(!!span && span.ruleId === expectedRuleId, `${label}: "${key}" attributed to rule "${expectedRuleId}" (got "${span?.ruleId}")`);
+}
+
 async function run(): Promise<void> {
   console.log('=== Google/Gemini API key detection ===');
 
@@ -95,9 +102,13 @@ async function run(): Promise<void> {
 
   const openAiKey = fixedLength(['sk-', 'A'.repeat(48)], 51);
   await expectApiKeyDetected('OpenAI key', openAiKey);
+  // DeepSeek's bare sk-... fallback would otherwise also match this exact span; confirm the
+  // more specific, pre-existing OpenAI rule still wins the overlap tie-break.
+  await expectApiKeyRule('OpenAI key not reclassified as DeepSeek', openAiKey, 'openai-api-key');
 
   const anthropicKey = fixedLength(['sk-ant-api', '03-', 'A'.repeat(30)], 43);
   await expectApiKeyDetected('Anthropic key', anthropicKey);
+  await expectApiKeyRule('Anthropic key not reclassified as DeepSeek', anthropicKey, 'anthropic-api-key');
 
   const highEntropyToken = 'A'.repeat(40);
   await expectApiKeyDetected('generic high-entropy token', highEntropyToken);
@@ -114,6 +125,22 @@ async function run(): Promise<void> {
   await expectApiKeyNotDetected('too short (hf_123)', 'hf_123');
   await expectApiKeyNotDetected('too short (hf_short_token)', 'hf_short_token');
   await expectApiKeyNotDetected('invalid character (hf_ABC!)', 'hf_ABC!');
+
+  console.log('\n=== DeepSeek API key detection ===');
+
+  await expectApiKeyDetected('standard key (named)', 'DEEPSEEK_API_KEY=sk-AbCdEfGhIjKlMnOpQrStUvWxYz1234567890');
+  await expectApiKeyDetected('with underscores (named)', 'DEEPSEEK_API_KEY=sk-abcDEF1234567890_qwertyUIOPasdfgh');
+  await expectApiKeyDetected('with hyphens (named)', 'DEEPSEEK_API_KEY=sk-abcDEF1234567890-qwertyUIOPasdfgh');
+  await expectApiKeyDetected('with hyphens and underscores (named)', 'DEEPSEEK_API_KEY=sk-abcDEF1234_567890-qwerty_UIOP-asdfgh');
+
+  // Bare fallback (no DEEPSEEK_API_KEY= context) still catches DeepSeek-shaped keys, same as the
+  // other bare-key rules in this tier.
+  await expectApiKeyDetected('with hyphens and underscores (bare)', 'sk-abcDEF1234_567890-qwerty_UIOP-asdfgh');
+
+  await expectApiKeyNotDetected('too short (sk-test)', 'sk-test');
+  await expectApiKeyNotDetected('too short (sk-123)', 'sk-123');
+  await expectApiKeyNotDetected('too short (sk-short_token)', 'sk-short_token');
+  await expectApiKeyNotDetected('invalid character (sk-...!)', 'sk-AbCdEfGhIjKlMnOpQrStUvWxYz1234567890!');
 
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed > 0) {
