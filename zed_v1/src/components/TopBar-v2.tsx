@@ -14,14 +14,14 @@ export const TopBarV2: React.FC = () => {
   const { currentChat } = useChatContext();
   const { currentProject } = useProjectStorageContext();
   const { user, signOut } = useAuth();
-  const { configurationStatus } = useApiKeys();
+  const { apiKeys, configurationStatus } = useApiKeys();
   const {
     selectedModel,
     selectModel,
     getAllModels,
     refreshModels,
     isLoadingModels,
-  } = useModelSelection();
+  } = useModelSelection(apiKeys);
   
   const [isApiKeysModalOpen, setIsApiKeysModalOpen] = useState(false);
   const [isPrivacyModalOpen, setIsPrivacyModalOpen] = useState(false);

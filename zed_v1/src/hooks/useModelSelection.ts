@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { ModelProvider } from '../types';
 import { ModelFactoryV2 } from '../services/model-factory-v2';
-import { ApiKeysManager } from '../services/api-keys-v2';
+import { ApiKeysState } from '../services/api-keys-v2';
 import { logger } from '../utils/logger';
 
 export interface ModelInfo {
@@ -26,7 +26,7 @@ export interface ModelSelectionActions {
   refreshModels: () => void;
 }
 
-export function useModelSelection(): ModelSelectionState & ModelSelectionActions {
+export function useModelSelection(apiKeys: ApiKeysState): ModelSelectionState & ModelSelectionActions {
   const [availableModels, setAvailableModels] = useState<Record<ModelProvider, ModelInfo[]>>({
     openai: [],
     anthropic: [],
@@ -42,8 +42,7 @@ export function useModelSelection(): ModelSelectionState & ModelSelectionActions
   });
 
   const [selectedModel, setSelectedModel] = useState<ModelInfo | null>(null);
-  const [isInitialized, setIsInitialized] = useState(false);
-  
+
   // Refs to prevent duplicate initialization and track abort controllers
   const initializationRef = useRef<string>('');
   const abortControllersRef = useRef<Map<ModelProvider, AbortController>>(new Map());
@@ -142,9 +141,10 @@ export function useModelSelection(): ModelSelectionState & ModelSelectionActions
 
   const getModelsForProvider = useCallback((provider: ModelProvider): ModelInfo[] => {
     const models = availableModels[provider] || [];
-    
+    const isConfigured = apiKeys[provider].isConfigured && apiKeys[provider].key.length > 0;
+
     // If no models are loaded but provider is configured, show default model as fallback
-    if (models.length === 0 && ApiKeysManager.isConfigured(provider)) {
+    if (models.length === 0 && isConfigured) {
       const defaultModel = ModelFactoryV2.getProviderDefaultModel(provider);
       return [{
         id: defaultModel,
@@ -166,7 +166,7 @@ export function useModelSelection(): ModelSelectionState & ModelSelectionActions
     }
     
     return models;
-  }, [availableModels]);
+  }, [availableModels, apiKeys]);
 
   const getAllModels = useCallback((): ModelInfo[] => {
     const allProviders: ModelProvider[] = ['openai', 'anthropic', 'google', 'deepseek'];
@@ -190,30 +190,29 @@ export function useModelSelection(): ModelSelectionState & ModelSelectionActions
     fetchCacheRef.current.clear();
     abortControllersRef.current.forEach(controller => controller.abort());
     abortControllersRef.current.clear();
-    
-    setIsInitialized(false);
+
+    // Force the init effect below to re-run even if apiKeys hasn't changed
+    initializationRef.current = '';
   }, []);
 
-  // Initialize with default models for configured providers
+  // Initialize with default models for configured providers.
+  // Re-runs whenever the caller's apiKeys state changes (e.g. once the
+  // OS keychain finishes loading keys asynchronously in Tauri mode).
   useEffect(() => {
-    if (isInitialized) return;
-    
-    const apiKeys = ApiKeysManager.getApiKeys();
-    
     // Create fingerprint to detect duplicate initialization
     const fingerprint = Object.entries(apiKeys)
       .map(([provider, config]) => `${provider}:${config.isConfigured}:${config.key.length}`)
       .sort()
       .join('|');
-    
+
     if (initializationRef.current === fingerprint) {
       logger.debug('model:init', 'Skipping duplicate initialization');
       return;
     }
-    
+
     initializationRef.current = fingerprint;
     logger.info('model:init', 'Starting model selection initialization');
-    
+
     const configuredProviders = Object.entries(apiKeys)
       .filter(([_, config]) => config.isConfigured && config.key.length > 0)
       .map(([provider, _]) => provider as ModelProvider);
@@ -231,16 +230,15 @@ export function useModelSelection(): ModelSelectionState & ModelSelectionActions
     });
 
     Promise.allSettled(initializePromises).then((results) => {
-      setIsInitialized(true);
       const successful = results.filter(r => r.status === 'fulfilled').length;
       const failed = results.filter(r => r.status === 'rejected').length;
       logger.info('model:init', `Initialization complete: ${successful} successful, ${failed} failed`);
     }).catch(error => {
-      logger.error('model:init', 'Initialization failed', { 
-        error: error instanceof Error ? error.message : String(error) 
+      logger.error('model:init', 'Initialization failed', {
+        error: error instanceof Error ? error.message : String(error)
       });
     });
-  }, [isInitialized, fetchModelsForProvider]);
+  }, [apiKeys, fetchModelsForProvider]);
 
   // Listen for API key changes and refresh models
   useEffect(() => {

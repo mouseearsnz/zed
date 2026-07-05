@@ -35,7 +35,7 @@ export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose, emb
     getModelsForProvider,
     selectModel,
     selectedModel,
-  } = useModelSelection();
+  } = useModelSelection(hookApiKeys);
   
   const modalRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);

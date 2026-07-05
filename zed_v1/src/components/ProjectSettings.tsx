@@ -45,8 +45,8 @@ export const ProjectSettings: React.FC<ProjectSettingsProps> = ({
   const [hasNameChange, setHasNameChange] = useState(false);
   
   // Use dynamic model fetching
-  const { getModelsForProvider, isLoadingModels } = useModelSelection();
-  useApiKeys();
+  const { apiKeys } = useApiKeys();
+  const { getModelsForProvider, isLoadingModels } = useModelSelection(apiKeys);
 
   useEffect(() => {
     if (project) {
