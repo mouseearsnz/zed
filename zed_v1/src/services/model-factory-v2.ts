@@ -2,6 +2,7 @@ import { ModelClient } from './model-clients/internal';
 import { OpenAIClient } from './model-clients/openai-client-v2';
 import { AnthropicClient } from './model-clients/anthropic-client-v2';
 import { GoogleClient } from './model-clients/google-client-v2';
+import { DeepSeekClient } from './model-clients/deepseek-client';
 import { ModelProvider } from '../types';
 
 /**
@@ -42,6 +43,7 @@ export class ModelFactoryV2 {
       case 'openai':    return new OpenAIClient(apiKey);
       case 'anthropic': return new AnthropicClient(apiKey);
       case 'google':    return new GoogleClient(apiKey);
+      case 'deepseek':  return new DeepSeekClient(apiKey);
       default:          throw new Error(`Unsupported provider: ${provider}`);
     }
   }
@@ -50,7 +52,7 @@ export class ModelFactoryV2 {
    * Get all available providers
    */
   static getAvailableProviders(): ModelProvider[] {
-    return ['openai', 'anthropic', 'google'];
+    return ['openai', 'anthropic', 'google', 'deepseek'];
   }
 
   /**

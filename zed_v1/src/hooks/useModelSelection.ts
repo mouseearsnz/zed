@@ -31,12 +31,14 @@ export function useModelSelection(): ModelSelectionState & ModelSelectionActions
     openai: [],
     anthropic: [],
     google: [],
+    deepseek: [],
   });
 
   const [isLoadingModels, setIsLoadingModels] = useState<Record<ModelProvider, boolean>>({
     openai: false,
     anthropic: false,
     google: false,
+    deepseek: false,
   });
 
   const [selectedModel, setSelectedModel] = useState<ModelInfo | null>(null);
@@ -167,7 +169,7 @@ export function useModelSelection(): ModelSelectionState & ModelSelectionActions
   }, [availableModels]);
 
   const getAllModels = useCallback((): ModelInfo[] => {
-    const allProviders: ModelProvider[] = ['openai', 'anthropic', 'google'];
+    const allProviders: ModelProvider[] = ['openai', 'anthropic', 'google', 'deepseek'];
     const models = allProviders.flatMap(provider => getModelsForProvider(provider));
     
     // Debug logging to help diagnose dropdown issues

@@ -80,6 +80,8 @@ function getQuickModel(provider: ModelProvider): string {
       return 'claude-3-haiku-20240307';
     case 'google':
       return 'gemini-1.5-flash';
+    case 'deepseek':
+      return 'deepseek-v4-flash';
     default:
       return 'gpt-4o-mini';
   }

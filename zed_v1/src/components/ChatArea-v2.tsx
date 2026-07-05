@@ -124,6 +124,7 @@ export const ChatAreaV2: React.FC = () => {
       case 'openai': return 'OpenAI';
       case 'anthropic': return 'Anthropic';
       case 'google': return 'Google';
+      case 'deepseek': return 'DeepSeek';
       default: return 'Unknown';
     }
   };

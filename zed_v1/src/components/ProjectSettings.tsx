@@ -15,6 +15,7 @@ const MODEL_PROVIDERS: { value: ModelProvider; label: string }[] = [
   { value: 'openai', label: 'OpenAI' },
   { value: 'anthropic', label: 'Anthropic' },
   { value: 'google', label: 'Google' },
+  { value: 'deepseek', label: 'DeepSeek' },
 ];
 
 const CHAT_MODES = [

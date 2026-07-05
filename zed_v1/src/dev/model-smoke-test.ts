@@ -116,7 +116,7 @@ class ModelSmokeTest {
     raw: any
   ): { status: SmokeTestStatus; reason?: string; httpStatus?: number } {
     // Check for provider error wrapper strings
-    if (/^\s*\[(openai|anthropic|google)\s+error\]/i.test(extractedText)) {
+    if (/^\s*\[(openai|anthropic|google|deepseek)\s+error\]/i.test(extractedText)) {
       return { status: 'FAIL_OTHER', reason: 'Provider error wrapper returned as text' };
     }
     
@@ -527,7 +527,8 @@ class ModelSmokeTest {
     const resultsByProvider: Record<ModelProvider, SmokeTestResult[]> = {
       openai: [],
       anthropic: [],
-      google: []
+      google: [],
+      deepseek: []
     };
 
     const failedModels: Array<{ provider: ModelProvider; modelId: string; status: SmokeTestStatus; error: string }> = [];
@@ -633,7 +634,7 @@ class ModelSmokeTest {
         'FAIL_EMPTY_OR_INVALID_RESPONSE': 0,
         'FAIL_OTHER': 0,
       },
-      resultsByProvider: { openai: [], anthropic: [], google: [] },
+      resultsByProvider: { openai: [], anthropic: [], google: [], deepseek: [] },
       failedModels: []
     };
   }

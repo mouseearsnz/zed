@@ -19,11 +19,13 @@ export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose, emb
     openai: false,
     anthropic: false,
     google: false,
+    deepseek: false,
   });
   const [validationErrors, setValidationErrors] = useState<Record<ModelProvider, string>>({
     openai: '',
     anthropic: '',
     google: '',
+    deepseek: '',
   });
   
   const {
@@ -113,6 +115,9 @@ export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose, emb
         case 'google':
           error = 'Google API keys must be at least 10 characters';
           break;
+        case 'deepseek':
+          error = 'DeepSeek keys must start with "sk-" and be at least 20 characters';
+          break;
       }
     }
 
@@ -181,6 +186,7 @@ export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose, emb
       case 'openai': return 'OpenAI';
       case 'anthropic': return 'Anthropic';
       case 'google': return 'Google';
+      case 'deepseek': return 'DeepSeek';
     }
   };
 
@@ -222,7 +228,7 @@ export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose, emb
       </div>
 
       <div className="p-6 space-y-6">
-        {(['openai', 'anthropic', 'google'] as ModelProvider[]).map(provider => {
+        {(['openai', 'anthropic', 'google', 'deepseek'] as ModelProvider[]).map(provider => {
           const config = apiKeys[provider];
           const isVisible = showKeys[provider];
           const error = validationErrors[provider];
@@ -323,6 +329,7 @@ export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose, emb
                   {provider === 'openai' && 'Get your API key from platform.openai.com'}
                   {provider === 'anthropic' && 'Get your API key from console.anthropic.com'}
                   {provider === 'google' && 'Get your API key from console.cloud.google.com'}
+                  {provider === 'deepseek' && 'Get your API key from platform.deepseek.com'}
                 </div>
               </div>
             </div>
