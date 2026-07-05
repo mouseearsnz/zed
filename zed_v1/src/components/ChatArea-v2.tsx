@@ -22,12 +22,14 @@ export const ChatAreaV2: React.FC = () => {
     showPreview,
     originalText,
     error: scrubberError,
+    autoScrubEnabled,
     scrubText,
     confirmSend,
     cancelSend,
     editMessage,
     reopenPreview,
-    clearScrubberResult
+    clearScrubberResult,
+    setAutoScrubEnabled
   } = usePrivacyScrubber();
 
   const [inputValue, setInputValue] = useState('');
@@ -344,6 +346,15 @@ export const ChatAreaV2: React.FC = () => {
     }
   };
 
+  // Scrubs text before send when Auto-scrub is on; otherwise passes it through
+  // unchanged so Send only redacts what the user already scrubbed manually.
+  const scrubForSend = async (text: string): Promise<ScrubberResult | null> => {
+    if (!autoScrubEnabled) {
+      return { original: text, sanitised: text, spans: [], redactionMap: {} };
+    }
+    return scrubText(text);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
@@ -448,10 +459,10 @@ export const ChatAreaV2: React.FC = () => {
         combinedMessageLength: combinedMessage.length
       });
       
-      // Process combined message through scrubber
+      // Process combined message through scrubber (skipped when Auto-scrub is off)
       console.log('🔒 Scrubbing combined message (user prompt + attachments)');
-      const result = await scrubText(combinedMessage);
-      
+      const result = await scrubForSend(combinedMessage);
+
       if (!result) {
         console.log('❌ Combined message scrubbing failed');
         setErrorMessage(scrubberError || 'Failed to process message for privacy protection.');
@@ -469,9 +480,9 @@ export const ChatAreaV2: React.FC = () => {
       // Continue with sending the scrubbed message
       await sendSanitizedMessage(result);
     } else {
-      // No attachments, just scrub the user input
-      const result = await scrubText(messageToSend);
-      
+      // No attachments, scrub the user input if Auto-scrub is enabled
+      const result = await scrubForSend(messageToSend);
+
       if (!result) {
         console.log('❌ Message scrubbing failed');
         setErrorMessage(scrubberError || 'Failed to process message for privacy protection.');
@@ -549,9 +560,8 @@ export const ChatAreaV2: React.FC = () => {
   const handlePreviewConfirm = async () => {
     if (!scrubberResult) return;
     
-    // Log for development/testing
+    // Log for development/testing (never log original, unredacted text)
     console.log('=== SEND MESSAGE (WITH CUSTOM PHRASES) ===');
-    console.log('Original text:', scrubberResult.original);
     console.log('Sanitized text:', scrubberResult.sanitised);
     console.log('Redactions:', scrubberResult.spans.length);
     console.log('==================================');
@@ -843,11 +853,58 @@ export const ChatAreaV2: React.FC = () => {
 
           {/* Composer Container */}
           <form onSubmit={handleSubmit}>
-            {/* Main Composer Card */}
-            <div className="relative bg-white border border-gray-300 rounded-lg focus-within:ring-2 focus-within:ring-slate-400 focus-within:border-transparent">
+            <div className="flex items-start gap-3">
+              {/* Scrub control + Auto-scrub toggle, to the left of the textbox */}
+              <div className="flex flex-col items-stretch gap-2">
+                <button
+                  type="button"
+                  onClick={handleScrubDraft}
+                  disabled={(!inputValue.trim() && !scrubberResult && !attachments.some(a => (a.status === 'scrubbed' || a.status === 'parsed') && a.extractResult?.originalText)) || isSubmitting || !isProviderConfigured}
+                  className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-sm font-medium rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-1 transition-colors ${
+                    !isProviderConfigured
+                      ? 'bg-white text-slate-400 cursor-not-allowed border border-slate-200'
+                      : (inputValue.trim() || scrubberResult || attachments.some(a => (a.status === 'scrubbed' || a.status === 'parsed') && a.extractResult?.originalText)) && !isSubmitting && !isScrubbing
+                        ? 'text-slate-600 bg-white border border-slate-300 hover:bg-slate-50 hover:border-slate-400 hover:text-slate-700'
+                        : 'bg-white text-slate-400 cursor-not-allowed border border-slate-200'
+                  }`}
+                  title="Scrub message for privacy"
+                >
+                  {isSubmitting || isScrubbing ? (
+                    <div className="w-4 h-4 border-2 border-slate-400 border-t-transparent rounded-full animate-spin"></div>
+                  ) : (
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                    </svg>
+                  )}
+                  Scrub
+                </button>
+
+                {/* Auto-scrub toggle */}
+                <button
+                  type="button"
+                  onClick={() => setAutoScrubEnabled(!autoScrubEnabled)}
+                  aria-pressed={autoScrubEnabled}
+                  className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg border transition-colors focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-1 ${
+                    autoScrubEnabled
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100'
+                      : 'bg-white text-slate-500 border-slate-300 hover:bg-slate-50'
+                  }`}
+                  title={
+                    autoScrubEnabled
+                      ? 'Auto-scrub is on: Send will scrub the message automatically first'
+                      : 'Auto-scrub is off: press Scrub manually before sending to redact this message'
+                  }
+                >
+                  <span className={`w-2 h-2 rounded-full flex-shrink-0 ${autoScrubEnabled ? 'bg-emerald-500' : 'bg-slate-300'}`}></span>
+                  Auto-scrub: {autoScrubEnabled ? 'On' : 'Off'}
+                </button>
+              </div>
+
+              {/* Main Composer Card */}
+              <div className="relative flex-1 bg-white border border-gray-300 rounded-lg focus-within:ring-2 focus-within:ring-slate-400 focus-within:border-transparent">
               {/* Textarea with embedded send button */}
               <div className="relative">
-                <textarea 
+                <textarea
                   value={inputValue}
                   onChange={(e) => setInputValue(e.target.value)}
                   onKeyDown={handleKeyDown}
@@ -896,9 +953,10 @@ export const ChatAreaV2: React.FC = () => {
                   )}
                 </button>
               </div>
+              </div>
             </div>
           </form>
-          
+
           {/* Secondary Actions Row */}
           <div className="flex items-center justify-between mt-3 text-xs text-slate-500">
             {/* Left: Attachment button */}
@@ -928,32 +986,8 @@ export const ChatAreaV2: React.FC = () => {
                   </span>
                 )}
               </button>
-              
-              {/* Scrub control */}
-              <button
-                type="button"
-                onClick={handleScrubDraft}
-                disabled={(!inputValue.trim() && !scrubberResult && !attachments.some(a => (a.status === 'scrubbed' || a.status === 'parsed') && a.extractResult?.originalText)) || isSubmitting || !isProviderConfigured}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-1 transition-colors ${
-                  !isProviderConfigured
-                    ? 'bg-white text-slate-400 cursor-not-allowed border border-slate-200'
-                    : (inputValue.trim() || scrubberResult || attachments.some(a => (a.status === 'scrubbed' || a.status === 'parsed') && a.extractResult?.originalText)) && !isSubmitting && !isScrubbing
-                      ? 'text-slate-600 bg-white border border-slate-300 hover:bg-slate-50 hover:border-slate-400 hover:text-slate-700'
-                      : 'bg-white text-slate-400 cursor-not-allowed border border-slate-200'
-                }`}
-                title="Scrub message for privacy"
-              >
-                {isSubmitting || isScrubbing ? (
-                  <div className="w-4 h-4 border-2 border-slate-400 border-t-transparent rounded-full animate-spin"></div>
-                ) : (
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                  </svg>
-                )}
-                Scrub
-              </button>
             </div>
-            
+
             {/* Right: Status and help */}
             <div className="flex items-center space-x-3">
               <span className="text-slate-400">Press Enter to send, Shift+Enter for new line</span>

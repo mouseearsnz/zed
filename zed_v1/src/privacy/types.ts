@@ -146,6 +146,10 @@ export interface PrivacySettings {
   // Optional "Smart Scrub" second pass (Rampart contextual detector). Defence-in-depth
   // on top of the deterministic rules above, off by default - see rampartAdapter.ts.
   smartScrubEnabled: boolean;
+  // When true, the chat composer runs the scrubber automatically before sending
+  // (Send button and Enter key). When false, the user must press "Scrub" manually
+  // before sending if they want the message redacted.
+  autoScrubEnabled: boolean;
 }
 
 export interface PrivacyStorage {

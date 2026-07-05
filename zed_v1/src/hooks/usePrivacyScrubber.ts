@@ -9,6 +9,7 @@ interface PrivacyScrubberState {
   showPreview: boolean;
   originalText: string;
   error: string | null;
+  autoScrubEnabled: boolean;
 }
 
 interface PrivacyScrubberActions {
@@ -20,6 +21,7 @@ interface PrivacyScrubberActions {
   reopenPreview: () => void;
   clearScrubberResult: () => void;
   scrubWithCustomPhrases: typeof scrubWithCustomPhrases;
+  setAutoScrubEnabled: (enabled: boolean) => Promise<void>;
 }
 
 export function usePrivacyScrubber(): PrivacyScrubberState & PrivacyScrubberActions {
@@ -28,13 +30,20 @@ export function usePrivacyScrubber(): PrivacyScrubberState & PrivacyScrubberActi
     scrubberResult: null,
     showPreview: false,
     originalText: '',
-    error: null
+    error: null,
+    autoScrubEnabled: privacyScrubber.getSettings().autoScrubEnabled
   });
 
   // Listen for privacy settings changes
   useEffect(() => {
     const handleStorageChange = async () => {
       console.log('🔄 Privacy settings changed, re-scrubbing content');
+
+      setState(prev => ({
+        ...prev,
+        autoScrubEnabled: privacyScrubber.getSettings().autoScrubEnabled
+      }));
+
       if (state.originalText && state.scrubberResult) {
         try {
           // Re-scrub the original text with new settings
@@ -54,6 +63,11 @@ export function usePrivacyScrubber(): PrivacyScrubberState & PrivacyScrubberActi
     window.addEventListener('privacy-settings-changed', handleStorageChange);
     return () => window.removeEventListener('privacy-settings-changed', handleStorageChange);
   }, [state.originalText, state.scrubberResult]);
+
+  const setAutoScrubEnabled = useCallback(async (enabled: boolean): Promise<void> => {
+    setState(prev => ({ ...prev, autoScrubEnabled: enabled }));
+    await privacyScrubber.updateSettings({ autoScrubEnabled: enabled });
+  }, []);
 
   const scrubText = useCallback(async (text: string): Promise<ScrubberResult | null> => {
     setState(prev => ({ 
@@ -161,6 +175,7 @@ export function usePrivacyScrubber(): PrivacyScrubberState & PrivacyScrubberActi
     getSettings,
     reopenPreview,
     clearScrubberResult,
-    scrubWithCustomPhrases
+    scrubWithCustomPhrases,
+    setAutoScrubEnabled
   };
 }

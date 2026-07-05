@@ -105,10 +105,13 @@ export const ProjectChatArea: React.FC = () => {
     showPreview,
     scrubberResult,
     originalText,
+    autoScrubEnabled,
     scrubText,
     cancelSend,
     reopenPreview,
-    clearScrubberResult
+    clearScrubberResult,
+    getSettings,
+    setAutoScrubEnabled
   } = usePrivacyScrubber();
 
   const attachmentSettings = {
@@ -615,12 +618,68 @@ export const ProjectChatArea: React.FC = () => {
     }
   };
 
+  // Auto-scrub: scrubs the draft (text + attachments) the same way the manual
+  // "Scrub" button does, then sends immediately unless Privacy Settings'
+  // "preview before send" wants the user to review redactions first - in that
+  // case scrubText() has already opened the existing preview modal, whose
+  // Confirm button (handleConfirmSend) takes over from there.
+  const runAutoScrubAndSend = async (content: string) => {
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    setErrorMessage('');
+
+    try {
+      let contentToScrub = content;
+      const preparedAttachments = await ensureAttachmentsReady(attachments);
+      const attachmentContents = buildContextAttachmentBlocks(preparedAttachments);
+      if (attachmentContents.length > 0) {
+        contentToScrub = contentToScrub
+          ? `${contentToScrub}\n\n${attachmentContents.join('\n\n')}`
+          : attachmentContents.join('\n\n');
+      }
+
+      if (!contentToScrub.trim()) {
+        // Nothing for the scrubber to look at (e.g. attachment-only message with
+        // no extractable text) - send as-is.
+        setInputValue('');
+        await sendMessage(content);
+        return;
+      }
+
+      const result = await scrubText(contentToScrub);
+
+      if (!result) {
+        setErrorMessage('Failed to scrub message for privacy protection.');
+        setTimeout(() => setErrorMessage(''), 5000);
+        return;
+      }
+
+      if (getSettings().previewBeforeSend && result.spans.length > 0) {
+        // scrubText() already opened the preview modal; let the user confirm from there.
+        return;
+      }
+
+      const redactionMap = result.redactionMap;
+      clearScrubberResult();
+      setInputValue('');
+      await sendMessage(result.sanitised, redactionMap);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!inputValue.trim() && attachments.length === 0) return;
     const content = inputValue.trim();
-    setInputValue('');
-    await sendMessage(content);
+
+    if (!autoScrubEnabled) {
+      setInputValue('');
+      await sendMessage(content);
+      return;
+    }
+
+    await runAutoScrubAndSend(content);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -871,7 +930,43 @@ export const ProjectChatArea: React.FC = () => {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="flex gap-3">
+        <form onSubmit={handleSubmit} className="flex gap-3 items-start">
+          {/* Scrub control + Auto-scrub toggle, to the left of the textbox */}
+          <div className="flex flex-col items-stretch gap-2">
+            <button
+              type="button"
+              onClick={handleReopenPreview}
+              disabled={isSubmitting || (!inputValue.trim() && attachments.length === 0)}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-300 rounded-lg shadow-sm hover:bg-slate-50 hover:border-slate-400 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-1 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:border-slate-300 transition-colors"
+              title="Scrub for sensitive information"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+              </svg>
+              Scrub
+            </button>
+
+            {/* Auto-scrub toggle */}
+            <button
+              type="button"
+              onClick={() => setAutoScrubEnabled(!autoScrubEnabled)}
+              aria-pressed={autoScrubEnabled}
+              className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg border transition-colors focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-1 ${
+                autoScrubEnabled
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100'
+                  : 'bg-white text-slate-500 border-slate-300 hover:bg-slate-50'
+              }`}
+              title={
+                autoScrubEnabled
+                  ? 'Auto-scrub is on: Send will scrub the message automatically first'
+                  : 'Auto-scrub is off: press Scrub manually before sending to redact this message'
+              }
+            >
+              <span className={`w-2 h-2 rounded-full flex-shrink-0 ${autoScrubEnabled ? 'bg-emerald-500' : 'bg-slate-300'}`}></span>
+              Auto-scrub: {autoScrubEnabled ? 'On' : 'Off'}
+            </button>
+          </div>
+
           <div className="flex-1 relative">
             <textarea
               value={inputValue}
@@ -883,7 +978,7 @@ export const ProjectChatArea: React.FC = () => {
               disabled={isSubmitting || isReadOnly}
             />
           </div>
-          
+
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -910,24 +1005,11 @@ export const ProjectChatArea: React.FC = () => {
               Attach
             </button>
 
-            <VoiceInputButton 
+            <VoiceInputButton
               onTranscriptReady={handleTranscriptReady}
               disabled={isSubmitting || isReadOnly}
             />
-            
-            <button
-              type="button"
-              onClick={handleReopenPreview}
-              disabled={isSubmitting || (!inputValue.trim() && attachments.length === 0)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-300 rounded-lg shadow-sm hover:bg-slate-50 hover:border-slate-400 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-1 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:border-slate-300 transition-colors"
-              title="Scrub for sensitive information"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-              </svg>
-              Scrub
-            </button>
-            
+
             <button
               type="submit"
               disabled={isSubmitting || (!inputValue.trim() && attachments.length === 0)}

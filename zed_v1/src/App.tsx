@@ -15,6 +15,7 @@ import { SupabaseAuth } from './services/auth/supabase-auth';
 // Load development tools
 if (process.env.NODE_ENV === 'development' || window.location.hostname === 'localhost') {
   import('./dev/model-smoke-test');
+  import('./dev/openrouter-model-smoke-test');
   import('./dev/entitlement-harness').then(m => m.initEntitlementHarness());
 }
 
