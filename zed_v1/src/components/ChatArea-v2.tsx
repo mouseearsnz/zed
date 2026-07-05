@@ -404,7 +404,8 @@ export const ChatAreaV2: React.FC = () => {
             return scrubbed ?? {
               original: text,
               sanitised: text,
-              spans: []
+              spans: [],
+              redactionMap: {}
             };
           });
           attachmentResults.push(result);

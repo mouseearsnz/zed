@@ -73,6 +73,10 @@ export interface ScrubberResult {
   original: string;
   sanitised: string;
   spans: RedactionSpan[];
+  // Placeholder -> original value (e.g. "[EMAIL_1]" -> "person@example.com").
+  // Local-only: callers must never send this to an AI provider, only use it to
+  // locally rehydrate an already-received response for display. See privacy/rehydrate.ts.
+  redactionMap: Record<string, string>;
 }
 
 export type ScrubResult = {

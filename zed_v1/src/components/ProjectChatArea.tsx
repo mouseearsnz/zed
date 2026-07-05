@@ -10,6 +10,8 @@ import { AgenticRAGService } from '../services/AgenticRAGService';
 import { ConversationMemoryService } from '../services/ConversationMemoryService';
 import { isDefaultName, generateThreadTitle } from '../services/ThreadAutoNamer';
 import { PrivacyPreviewModal } from './privacy/PrivacyPreviewModal';
+import { RehydrateToggle } from './privacy/RehydrateToggle';
+import { rehydrateText, hasRehydratablePlaceholders } from '../privacy/rehydrate';
 import { VoiceInputButton } from './VoiceInputButton';
 import { logger } from '../utils/logger';
 import { isTauri, exportThreadCsv, exportProjectCsv } from '../services/tauri-backend';
@@ -78,6 +80,25 @@ export const ProjectChatArea: React.FC = () => {
   const [ragContext, setRagContext] = useState('');
   const [isExtracting, setIsExtracting] = useState(false);
   const [transcriptReview, setTranscriptReview] = useState<string | null>(null);
+
+  // Redaction maps (placeholder -> original value) keyed by message id, and which
+  // messages the user has toggled to a rehydrated view. Local-only, in-memory state:
+  // never persisted with the message, never sent anywhere, and cleared on reload.
+  // See src/privacy/rehydrate.ts.
+  const [redactionMapsByMessageId, setRedactionMapsByMessageId] = useState<Record<string, Record<string, string>>>({});
+  const [rehydratedMessageIds, setRehydratedMessageIds] = useState<Set<string>>(new Set());
+
+  const toggleRehydrated = (messageId: string) => {
+    setRehydratedMessageIds(prev => {
+      const next = new Set(prev);
+      if (next.has(messageId)) {
+        next.delete(messageId);
+      } else {
+        next.add(messageId);
+      }
+      return next;
+    });
+  };
 
   // Privacy scrubber hook
   const {
@@ -234,6 +255,9 @@ export const ProjectChatArea: React.FC = () => {
     if (!scrubberResult || !currentProject) return;
 
     const scrubbedText = scrubberResult.sanitised;
+    // Capture the redaction map before clearing scrubber state - this is the ONLY
+    // place original values exist, and it stays local (see sendMessage below).
+    const redactionMap = scrubberResult.redactionMap;
     console.log('🔒 Sending scrubbed text:', scrubbedText);
 
     // Clear scrubber state and input before sending
@@ -241,7 +265,7 @@ export const ProjectChatArea: React.FC = () => {
     setInputValue('');
 
     // Send the scrubbed content directly — bypasses inputValue to avoid async state race
-    await sendMessage(scrubbedText);
+    await sendMessage(scrubbedText, redactionMap);
   };
 
   const removeAttachment = (attachmentId: string) => {
@@ -394,7 +418,7 @@ export const ProjectChatArea: React.FC = () => {
     }
   };
 
-  const sendMessage = async (messageContent: string) => {
+  const sendMessage = async (messageContent: string, redactionMap?: Record<string, string>) => {
     if (!currentProject || !currentThread || (!messageContent.trim() && attachments.length === 0)) return;
 
     if (!canUseModels) {
@@ -476,7 +500,14 @@ export const ProjectChatArea: React.FC = () => {
 
       // Add user message
       console.log('📤 Adding user message:', userMessage);
-      await addMessage(userMessage.role, userMessage.content, userMessage.include_in_context);
+      const userMessageId = await addMessage(userMessage.role, userMessage.content, userMessage.include_in_context);
+
+      // Associate the redaction map with the stored user message id so a later
+      // Rehydrate toggle can restore original values locally. The map itself is
+      // never persisted with the message and never leaves this component's state.
+      if (redactionMap && Object.keys(redactionMap).length > 0) {
+        setRedactionMapsByMessageId(prev => ({ ...prev, [userMessageId]: redactionMap }));
+      }
 
       // Get AI response
       const apiKey = getApiKey(provider);
@@ -527,8 +558,16 @@ export const ProjectChatArea: React.FC = () => {
         created_at: Date.now()
       };
       console.log('🤖 Adding AI message:', aiMessage);
-      await addMessage(aiMessage.role, aiMessage.content, aiMessage.include_in_context);
-      
+      const aiMessageId = await addMessage(aiMessage.role, aiMessage.content, aiMessage.include_in_context);
+
+      // The model may echo placeholders (e.g. "[EMAIL_1]") back in its reply, so the
+      // same local-only redaction map is attached to the assistant message too. The
+      // assistant response itself was generated from - and remains stored as - the
+      // redacted text; only the on-screen display can be locally rehydrated.
+      if (redactionMap && Object.keys(redactionMap).length > 0) {
+        setRedactionMapsByMessageId(prev => ({ ...prev, [aiMessageId]: redactionMap }));
+      }
+
       // Auto-name thread after the first assistant reply if it still has a default name
       if (currentThread && isDefaultName(currentThread.name) && messages.length === 0) {
         const provider = currentProject.chat_provider as ModelProvider;
@@ -750,15 +789,36 @@ export const ProjectChatArea: React.FC = () => {
           <div className="space-y-4">
             {messages.map((message: any) => {
               const parsedMessage = parseMessageContent(message.content);
+
+              // Rehydration is assistant-only, local-only, and opt-in: the canonical
+              // stored message content always stays redacted (parsedMessage.text).
+              // We only ever compute a rehydrated string for display, and only when
+              // the user has explicitly toggled it on for this message.
+              const messageRedactionMap = redactionMapsByMessageId[message.id];
+              const canRehydrate = message.role === 'assistant'
+                && hasRehydratablePlaceholders(parsedMessage.text, messageRedactionMap);
+              const isRehydrated = canRehydrate && rehydratedMessageIds.has(message.id);
+              const displayText = isRehydrated
+                ? rehydrateText(parsedMessage.text, messageRedactionMap)
+                : parsedMessage.text;
+
               return (
                 <div key={message.id} className={`flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                   <div className={`max-w-2xl ${message.role === 'user' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-900 border border-gray-200'} rounded-lg px-4 py-3 shadow-sm`}>
                     {parsedMessage.text && (
-                      <div className="whitespace-pre-wrap text-sm leading-relaxed">{parsedMessage.text}</div>
+                      <div className="whitespace-pre-wrap text-sm leading-relaxed">{displayText}</div>
                     )}
                     {parsedMessage.attachments.length > 0 && (
                       <div className={`${parsedMessage.text ? 'mt-3' : ''} flex flex-wrap gap-2`}>
                         {parsedMessage.attachments.map((attachment) => renderAttachmentChip(attachment))}
+                      </div>
+                    )}
+                    {canRehydrate && (
+                      <div className="mt-2">
+                        <RehydrateToggle
+                          isRehydrated={isRehydrated}
+                          onToggle={() => toggleRehydrated(message.id)}
+                        />
                       </div>
                     )}
                     <div className={`text-xs mt-2 ${message.role === 'user' ? 'text-blue-100' : 'text-gray-500'}`}>

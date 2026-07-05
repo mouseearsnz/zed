@@ -1,6 +1,7 @@
 import { PrivacyRule, RedactionSpan, ScrubberResult, PrivacySettings, PrivacyType } from './types';
 import { PrivacyStorageManager } from './storage';
 import { applyRampartScrub, isRampartAvailable } from './rampartAdapter';
+import { buildRedactionMap } from './rehydrate';
 
 interface Match {
   start: number;
@@ -68,7 +69,8 @@ export class PrivacyScrubber {
       return {
         original: text,
         sanitised: text,
-        spans: []
+        spans: [],
+        redactionMap: {}
       };
     }
 
@@ -89,7 +91,8 @@ export class PrivacyScrubber {
       return {
         original: text,
         sanitised: text,
-        spans: []
+        spans: [],
+        redactionMap: {}
       };
     }
 
@@ -140,7 +143,8 @@ export class PrivacyScrubber {
     return {
       original: text,
       sanitised,
-      spans
+      spans,
+      redactionMap: buildRedactionMap(spans)
     };
   }
 

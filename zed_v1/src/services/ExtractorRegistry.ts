@@ -145,7 +145,8 @@ export class ExtractorRegistry {
         scrubResult: {
           original: '',
           sanitised: '',
-          spans: []
+          spans: [],
+          redactionMap: {}
         }
       };
     }
