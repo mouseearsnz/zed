@@ -99,8 +99,6 @@ export const ProjectSidebar: React.FC = () => {
   const [showNewProject, setShowNewProject] = useState(false);
   const [newProjectName, setNewProjectName] = useState('');
   const [isCreatingProject, setIsCreatingProject] = useState(false);
-  const [showNewThread, setShowNewThread] = useState(false);
-  const [newThreadName, setNewThreadName] = useState('');
   const [isCreatingThread, setIsCreatingThread] = useState(false);
   const [editingThreadId, setEditingThreadId] = useState<string | null>(null);
   const [editingThreadName, setEditingThreadName] = useState('');
@@ -142,14 +140,13 @@ export const ProjectSidebar: React.FC = () => {
     }
   };
 
-  const handleCreateThread = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newThreadName.trim() || !currentProject) return;
+  const handleCreateThread = async () => {
+    if (!currentProject || isCreatingThread) return;
     try {
       setIsCreatingThread(true);
-      await createThread(currentProject.id, newThreadName.trim());
-      setNewThreadName('');
-      setShowNewThread(false);
+      // Created with a placeholder title; ThreadAutoNamer renames it
+      // once the first exchange completes (see ProjectChatArea.tsx).
+      await createThread(currentProject.id, 'New Chat');
     } catch (err) {
       console.error('Failed to create thread:', err);
     } finally {
@@ -377,43 +374,20 @@ export const ProjectSidebar: React.FC = () => {
             <div className="flex items-center justify-between px-3 pt-2 pb-1">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-400">Chats</h2>
               <button
-                onClick={() => setShowNewThread(true)}
+                onClick={handleCreateThread}
                 className={`p-1 rounded transition-colors ${
                   canCreateChat
                     ? 'hover:bg-gray-200 text-gray-400 hover:text-gray-600'
                     : 'text-gray-300 cursor-not-allowed'
                 }`}
                 title={canCreateChat ? 'New chat' : 'Upgrade to create new chats'}
-                disabled={!canCreateChat}
+                disabled={!canCreateChat || isCreatingThread}
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
                 </svg>
               </button>
             </div>
-
-            {/* New-thread inline form */}
-            {showNewThread && (
-              <form onSubmit={handleCreateThread} className="px-3 mb-2">
-                <input
-                  type="text"
-                  value={newThreadName}
-                  onChange={(e) => setNewThreadName(e.target.value)}
-                  placeholder="Chat name…"
-                  className="w-full px-2 py-1 text-xs border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
-                  autoFocus
-                  disabled={isCreatingThread}
-                />
-                <div className="flex gap-1 mt-1">
-                  <button type="submit" disabled={isCreatingThread || !newThreadName.trim()} className="text-xs px-2 py-0.5 rounded bg-blue-500 text-white hover:bg-blue-600 disabled:opacity-50">
-                    {isCreatingThread ? '…' : 'Create'}
-                  </button>
-                  <button type="button" onClick={() => { setShowNewThread(false); setNewThreadName(''); }} className="text-xs px-2 py-0.5 rounded bg-gray-200 text-gray-600 hover:bg-gray-300">
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            )}
 
             {/* Thread list (scrollable) */}
             <div className="flex-1 overflow-y-auto px-2">
