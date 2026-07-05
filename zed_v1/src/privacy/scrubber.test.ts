@@ -150,6 +150,28 @@ async function run(): Promise<void> {
   await expectApiKeyNotDetected('too short (sk-short_token)', 'sk-short_token');
   await expectApiKeyNotDetected('invalid character (sk-...!)', 'sk-AbCdEfGhIjKlMnOpQrStUvWxYz1234567890!');
 
+  console.log('\n=== OpenRouter API key detection ===');
+
+  // OpenRouter keys have a distinctive "sk-or-" prefix, so they're detected bare (no named
+  // context required), unlike DeepSeek's plain "sk-..." shape.
+  await expectApiKeyDetected('standard key', 'sk-or-AbCdEfGhIjKlMnOpQrStUvWxYz1234567890');
+  await expectApiKeyDetected('with underscores', 'sk-or-abcDEF1234567890_qwertyUIOPasdfgh');
+  await expectApiKeyDetected('with hyphens', 'sk-or-abcDEF1234567890-qwertyUIOPasdfgh');
+  await expectApiKeyDetected('with hyphens and underscores', 'sk-or-abcDEF1234_567890-qwerty_UIOP-asdfgh');
+
+  // A "sk-or-..." key also fits DeepSeek's bare sk-... fallback pattern for the exact same
+  // span; confirm the more specific OpenRouter rule wins the overlap tie-break.
+  await expectApiKeyRule(
+    'OpenRouter key not reclassified as DeepSeek',
+    'sk-or-AbCdEfGhIjKlMnOpQrStUvWxYz1234567890',
+    'openrouter-api-key'
+  );
+
+  await expectApiKeyNotDetected('too short (sk-or-test)', 'sk-or-test');
+  await expectApiKeyNotDetected('too short (sk-or-123)', 'sk-or-123');
+  await expectApiKeyNotDetected('too short (sk-or-short_token)', 'sk-or-short_token');
+  await expectApiKeyNotDetected('invalid character (sk-or-...!)', 'sk-or-AbCdEfGhIjKlMnOpQrStUvWxYz1234567890!');
+
   console.log('\n=== Pinecone API key detection ===');
 
   // Bare pcsk_... tokens have a distinctive enough prefix to detect without context.

@@ -82,6 +82,8 @@ function getQuickModel(provider: ModelProvider): string {
       return 'gemini-1.5-flash';
     case 'deepseek':
       return 'deepseek-v4-flash';
+    case 'openrouter':
+      return 'openai/gpt-4o-mini';
     default:
       return 'gpt-4o-mini';
   }

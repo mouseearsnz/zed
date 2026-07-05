@@ -18,6 +18,7 @@ export interface ApiKeysState {
   anthropic: ApiKeyConfig;
   google: ApiKeyConfig;
   deepseek: ApiKeyConfig;
+  openrouter: ApiKeyConfig;
 }
 
 /**
@@ -49,6 +50,7 @@ export class ApiKeysManager {
         anthropic: { ...keys.anthropic, lastValidated: keys.anthropic.lastValidated ? new Date(keys.anthropic.lastValidated) : undefined },
         google: { ...keys.google, lastValidated: keys.google.lastValidated ? new Date(keys.google.lastValidated) : undefined },
         deepseek: { ...keys.deepseek, lastValidated: keys.deepseek?.lastValidated ? new Date(keys.deepseek.lastValidated) : undefined },
+        openrouter: { ...keys.openrouter, lastValidated: keys.openrouter?.lastValidated ? new Date(keys.openrouter.lastValidated) : undefined },
       };
     } catch (error) {
       console.error('Failed to load API keys:', error);
@@ -115,6 +117,7 @@ export class ApiKeysManager {
       anthropic: keys.anthropic.isConfigured,
       google: keys.google.isConfigured,
       deepseek: keys.deepseek.isConfigured,
+      openrouter: keys.openrouter.isConfigured,
     };
   }
 
@@ -134,6 +137,7 @@ export class ApiKeysManager {
       anthropic: { provider: 'anthropic', key: '', isConfigured: false },
       google: { provider: 'google', key: '', isConfigured: false },
       deepseek: { provider: 'deepseek', key: '', isConfigured: false },
+      openrouter: { provider: 'openrouter', key: '', isConfigured: false },
     };
   }
 
@@ -186,6 +190,9 @@ export class ApiKeysManager {
       case 'deepseek':
         // DeepSeek keys follow the same "sk-..." shape as OpenAI's
         return trimmedKey.startsWith('sk-') && trimmedKey.length > 20;
+      case 'openrouter':
+        // OpenRouter keys are shaped "sk-or-v1-..."
+        return trimmedKey.startsWith('sk-or-') && trimmedKey.length > 20;
       default:
         return trimmedKey.length > 0;
     }

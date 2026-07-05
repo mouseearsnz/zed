@@ -23,7 +23,7 @@ export interface ChatHistory {
   modelName: string;
 }
 
-export type ModelProvider = 'openai' | 'anthropic' | 'google' | 'deepseek';
+export type ModelProvider = 'openai' | 'anthropic' | 'google' | 'deepseek' | 'openrouter';
 
 export interface ModelConfig {
   provider: ModelProvider;
@@ -37,6 +37,7 @@ export interface ApiKeyStorage {
   anthropic?: string;
   google?: string;
   deepseek?: string;
+  openrouter?: string;
   [key: string]: any; // Allow dynamic keys for attachment cache
 }
 

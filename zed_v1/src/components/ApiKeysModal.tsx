@@ -20,12 +20,14 @@ export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose, emb
     anthropic: false,
     google: false,
     deepseek: false,
+    openrouter: false,
   });
   const [validationErrors, setValidationErrors] = useState<Record<ModelProvider, string>>({
     openai: '',
     anthropic: '',
     google: '',
     deepseek: '',
+    openrouter: '',
   });
   
   const {
@@ -118,6 +120,9 @@ export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose, emb
         case 'deepseek':
           error = 'DeepSeek keys must start with "sk-" and be at least 20 characters';
           break;
+        case 'openrouter':
+          error = 'OpenRouter keys must start with "sk-or-" and be at least 20 characters';
+          break;
       }
     }
 
@@ -187,6 +192,7 @@ export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose, emb
       case 'anthropic': return 'Anthropic';
       case 'google': return 'Google';
       case 'deepseek': return 'DeepSeek';
+      case 'openrouter': return 'OpenRouter';
     }
   };
 
@@ -228,7 +234,7 @@ export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose, emb
       </div>
 
       <div className="p-6 space-y-6">
-        {(['openai', 'anthropic', 'google', 'deepseek'] as ModelProvider[]).map(provider => {
+        {(['openai', 'anthropic', 'google', 'deepseek', 'openrouter'] as ModelProvider[]).map(provider => {
           const config = apiKeys[provider];
           const isVisible = showKeys[provider];
           const error = validationErrors[provider];
@@ -330,6 +336,7 @@ export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose, emb
                   {provider === 'anthropic' && 'Get your API key from console.anthropic.com'}
                   {provider === 'google' && 'Get your API key from console.cloud.google.com'}
                   {provider === 'deepseek' && 'Get your API key from platform.deepseek.com'}
+                  {provider === 'openrouter' && 'Get your API key from openrouter.ai/keys'}
                 </div>
               </div>
             </div>

@@ -25,7 +25,7 @@
  */
 
 export type LogLevel = 'error' | 'warn' | 'info' | 'debug';
-export type LogNamespace = 'model:init' | 'model:fetch' | 'api:openai' | 'api:anthropic' | 'api:google' | 'api:deepseek' | 'storage:project' | 'ui:render' | '*';
+export type LogNamespace = 'model:init' | 'model:fetch' | 'api:openai' | 'api:anthropic' | 'api:google' | 'api:deepseek' | 'api:openrouter' | 'storage:project' | 'ui:render' | '*';
 
 interface LogEntry {
   level: LogLevel;

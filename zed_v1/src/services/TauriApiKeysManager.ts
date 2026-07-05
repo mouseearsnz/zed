@@ -10,7 +10,7 @@ import * as backend from './tauri-backend';
 import { ModelProvider } from '../types';
 import { ApiKeysState } from './api-keys-v2';
 
-const PROVIDERS: ModelProvider[] = ['openai', 'anthropic', 'google', 'deepseek'];
+const PROVIDERS: ModelProvider[] = ['openai', 'anthropic', 'google', 'deepseek', 'openrouter'];
 
 export class TauriApiKeysManager {
   /**
@@ -79,6 +79,7 @@ export class TauriApiKeysManager {
       anthropic: false,
       google: false,
       deepseek: false,
+      openrouter: false,
     };
 
     for (const provider of PROVIDERS) {
@@ -112,6 +113,8 @@ export class TauriApiKeysManager {
         return trimmedKey.length > 10;
       case 'deepseek':
         return trimmedKey.startsWith('sk-') && trimmedKey.length > 20;
+      case 'openrouter':
+        return trimmedKey.startsWith('sk-or-') && trimmedKey.length > 20;
       default:
         return trimmedKey.length > 0;
     }
@@ -123,6 +126,7 @@ export class TauriApiKeysManager {
       anthropic: { provider: 'anthropic', key: '', isConfigured: false },
       google: { provider: 'google', key: '', isConfigured: false },
       deepseek: { provider: 'deepseek', key: '', isConfigured: false },
+      openrouter: { provider: 'openrouter', key: '', isConfigured: false },
     };
   }
 }

@@ -60,6 +60,22 @@ const tier1Rules: PrivacyRule[] = [
     category: 'apiKeys'
   },
   {
+    id: 'openrouter-api-key',
+    name: 'OpenRouter API Keys',
+    // OpenRouter keys have a distinctive "sk-or-" prefix, so they can be detected bare
+    // (unlike DeepSeek's plain "sk-..." shape, which needs named-context to disambiguate).
+    // Listed before deepseek-api-key below so a full-span tie against DeepSeek's bare
+    // sk-... fallback (which a "sk-or-..." key also fits) resolves in favour of this
+    // more specific rule.
+    description: 'OpenRouter API key format (sk-or-...)',
+    pattern: '\\bsk-or-[A-Za-z0-9_-]{20,}\\b',
+    type: 'API_KEY',
+    priority: 100,
+    enabled: true,
+    caseInsensitive: false,
+    category: 'apiKeys'
+  },
+  {
     id: 'deepseek-api-key',
     name: 'DeepSeek API Keys',
     // Named context (DEEPSEEK_API_KEY=...) is tried first so the redaction is attributed to

@@ -33,6 +33,7 @@ impl RateLimiter {
                 "anthropic" => (50.0, 0.833), // 50 req/min
                 "google" => (60.0, 1.0),      // 60 req/min
                 "deepseek" => (60.0, 1.0),    // 60 req/min
+                "openrouter" => (60.0, 1.0),  // 60 req/min (adjust per OpenRouter account tier)
                 _ => (30.0, 0.5),             // 30 req/min default
             };
             

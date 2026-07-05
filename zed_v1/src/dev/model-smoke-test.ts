@@ -52,6 +52,10 @@ class ModelSmokeTest {
   private readonly TEST_PROMPT = "Tell me a story.";
   private readonly MODEL_TIMEOUT = 60000; // 60 seconds
   private readonly MIN_STORY_LENGTH = 20; // Minimum characters to consider a valid story
+  // Some providers (e.g. OpenRouter) report catalogues with hundreds of models. Cap how many
+  // extra models beyond the default get smoke-tested per provider so a single run doesn't
+  // balloon into hundreds of API calls.
+  private readonly MAX_ADDITIONAL_MODELS_PER_PROVIDER = 15;
 
   /**
    * Normalize response to extract text and raw data across different API formats
@@ -116,7 +120,7 @@ class ModelSmokeTest {
     raw: any
   ): { status: SmokeTestStatus; reason?: string; httpStatus?: number } {
     // Check for provider error wrapper strings
-    if (/^\s*\[(openai|anthropic|google|deepseek)\s+error\]/i.test(extractedText)) {
+    if (/^\s*\[(openai|anthropic|google|deepseek|openrouter)\s+error\]/i.test(extractedText)) {
       return { status: 'FAIL_OTHER', reason: 'Provider error wrapper returned as text' };
     }
     
@@ -261,7 +265,8 @@ class ModelSmokeTest {
 
         // Try to get additional models (may fail, that's ok)
         try {
-          const additionalModels = await client.getAvailableModels(apiKey);
+          const additionalModels = (await client.getAvailableModels(apiKey))
+            .slice(0, this.MAX_ADDITIONAL_MODELS_PER_PROVIDER);
           for (const modelId of additionalModels) {
             if (
               modelId !== defaultModel &&
@@ -528,7 +533,8 @@ class ModelSmokeTest {
       openai: [],
       anthropic: [],
       google: [],
-      deepseek: []
+      deepseek: [],
+      openrouter: []
     };
 
     const failedModels: Array<{ provider: ModelProvider; modelId: string; status: SmokeTestStatus; error: string }> = [];
@@ -634,7 +640,7 @@ class ModelSmokeTest {
         'FAIL_EMPTY_OR_INVALID_RESPONSE': 0,
         'FAIL_OTHER': 0,
       },
-      resultsByProvider: { openai: [], anthropic: [], google: [], deepseek: [] },
+      resultsByProvider: { openai: [], anthropic: [], google: [], deepseek: [], openrouter: [] },
       failedModels: []
     };
   }

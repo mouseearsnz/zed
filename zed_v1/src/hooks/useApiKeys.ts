@@ -20,6 +20,7 @@ const DEFAULT_STATE: ApiKeysState = {
   anthropic: { provider: 'anthropic', key: '', isConfigured: false },
   google: { provider: 'google', key: '', isConfigured: false },
   deepseek: { provider: 'deepseek', key: '', isConfigured: false },
+  openrouter: { provider: 'openrouter', key: '', isConfigured: false },
 };
 
 export function useApiKeys(): UseApiKeysReturn {
@@ -54,6 +55,7 @@ export function useApiKeys(): UseApiKeysReturn {
     anthropic: apiKeys.anthropic.isConfigured,
     google: apiKeys.google.isConfigured,
     deepseek: apiKeys.deepseek.isConfigured,
+    openrouter: apiKeys.openrouter.isConfigured,
   };
 
   const isConfigured = useCallback((provider: ModelProvider): boolean => {

@@ -50,8 +50,8 @@ export const TopBarV2: React.FC = () => {
   // Sort models by provider and then by name for better organization
   const sortedModels = useMemo(() => {
     return allModels.sort((a, b) => {
-      // First sort by provider (openai > anthropic > google > deepseek)
-      const providerOrder = { 'openai': 0, 'anthropic': 1, 'google': 2, 'deepseek': 3 };
+      // First sort by provider (openai > anthropic > google > deepseek > openrouter)
+      const providerOrder = { 'openai': 0, 'anthropic': 1, 'google': 2, 'deepseek': 3, 'openrouter': 4 };
       const providerDiff = providerOrder[a.provider] - providerOrder[b.provider];
       if (providerDiff !== 0) return providerDiff;
       
@@ -106,6 +106,7 @@ export const TopBarV2: React.FC = () => {
       case 'anthropic': return 'Anthropic';
       case 'google': return 'Google';
       case 'deepseek': return 'DeepSeek';
+      case 'openrouter': return 'OpenRouter';
     }
   };
 
