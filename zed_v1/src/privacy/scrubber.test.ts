@@ -68,6 +68,14 @@ async function expectApiKeyRule(label: string, key: string, expectedRuleId: stri
   assert(!!span && span.ruleId === expectedRuleId, `${label}: "${key}" attributed to rule "${expectedRuleId}" (got "${span?.ruleId}")`);
 }
 
+/** Like expectApiKeyNotDetected, but for a caller-built sentence (used to test that unrelated
+ * context around a value, e.g. a UUID after "random_id=", doesn't get flagged as an API key). */
+async function expectValueNotDetectedInText(label: string, text: string, value: string): Promise<void> {
+  const result = await privacyScrubber.scrub(text);
+  const matched = result.spans.some(s => s.type === 'API_KEY' && s.rawMatch === value);
+  assert(!matched, `${label}: "${value}" NOT detected as API_KEY in "${text}"`);
+}
+
 async function run(): Promise<void> {
   console.log('=== Google/Gemini API key detection ===');
 
@@ -141,6 +149,30 @@ async function run(): Promise<void> {
   await expectApiKeyNotDetected('too short (sk-123)', 'sk-123');
   await expectApiKeyNotDetected('too short (sk-short_token)', 'sk-short_token');
   await expectApiKeyNotDetected('invalid character (sk-...!)', 'sk-AbCdEfGhIjKlMnOpQrStUvWxYz1234567890!');
+
+  console.log('\n=== Pinecone API key detection ===');
+
+  // Bare pcsk_... tokens have a distinctive enough prefix to detect without context.
+  await expectApiKeyDetected('standard key', 'pcsk_AbCdEfGhIjKlMnOpQrStUvWxYz1234567890');
+  await expectApiKeyDetected('with underscores', 'pcsk_abcDEF1234567890_qwertyUIOPasdfgh');
+  await expectApiKeyDetected('with hyphens', 'pcsk_abcDEF1234567890-qwertyUIOPasdfgh');
+  await expectApiKeyDetected('with hyphens and underscores', 'pcsk_abcDEF1234_567890-qwerty_UIOP-asdfgh');
+
+  await expectApiKeyNotDetected('too short (pcsk_test)', 'pcsk_test');
+  await expectApiKeyNotDetected('too short (pcsk_123)', 'pcsk_123');
+  await expectApiKeyNotDetected('too short (pcsk_short_token)', 'pcsk_short_token');
+  await expectApiKeyNotDetected('invalid character (pcsk_...!)', 'pcsk_AbCdEfGhIjKlMnOpQrStUvWxYz1234567890!');
+
+  // UUID-style keys are only recognised next to a Pinecone env var name - a bare UUID is
+  // otherwise indistinguishable from any other identifier, so it must NOT be redacted on its own.
+  await expectApiKeyDetected('UUID-style key (named)', 'PINECONE_API_KEY=acf1d245-8d6d-4526-b730-2ccc8fd78819');
+
+  await expectValueNotDetectedInText(
+    'UUID without Pinecone context',
+    'Here is the id: random_id=acf1d245-8d6d-4526-b730-2ccc8fd78819 - please keep it secret.',
+    'acf1d245-8d6d-4526-b730-2ccc8fd78819'
+  );
+  await expectApiKeyNotDetected('Pinecone name with non-UUID value', 'PINECONE_API_KEY=not-a-real-key');
 
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed > 0) {

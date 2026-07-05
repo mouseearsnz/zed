@@ -76,6 +76,24 @@ const tier1Rules: PrivacyRule[] = [
     category: 'apiKeys'
   },
   {
+    id: 'pinecone-api-key',
+    name: 'Pinecone API Keys',
+    // pcsk_... has a distinctive enough prefix to detect bare, like the other bare-key rules
+    // above. The legacy UUID-style Pinecone key has no distinctive shape of its own - a bare UUID
+    // is indistinguishable from countless non-secret identifiers (request IDs, session IDs, etc.),
+    // so that half of the pattern only fires next to a recognised Pinecone env var name.
+    description: 'Pinecone API key format: bare pcsk_... tokens, or UUID-style keys next to ' +
+      'PINECONE_API_KEY / PINECONE_KEY / PINECONE_TOKEN to avoid over-redacting ordinary UUIDs',
+    pattern: '\\bpcsk_[A-Za-z0-9_-]{20,}\\b|' +
+      '\\b(?:PINECONE_API_KEY|PINECONE_KEY|PINECONE_TOKEN)\\s*[:=]\\s*' +
+      '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\\b',
+    type: 'API_KEY',
+    priority: 100,
+    enabled: true,
+    caseInsensitive: false,
+    category: 'apiKeys'
+  },
+  {
     id: 'bearer-token',
     name: 'Bearer Tokens',
     description: 'Authorization bearer tokens',

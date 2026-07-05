@@ -56,19 +56,44 @@ getApiVersionForModel(model: string): 'v1' | 'v1beta' {
       const model = options?.model || this.getDefaultModel();
       const apiVersion = this.getApiVersionForModel(model);
       const endpoint = this.buildGenerateContentUrl(model);
-      
-      // Real Google Gemini API implementation
-      const lastMessage = messages[messages.length - 1];
-      const prompt = lastMessage?.content || '';
-      
+
+      // The account/endpoint combo this app talks to rejects the dedicated
+      // system_instruction / systemInstruction field ("Unknown name" from
+      // the API), so fold system-role messages (system prompt, RAG context,
+      // attachment context) into the first user turn instead of dropping
+      // them. This avoids depending on endpoint/version-specific field support.
+      const systemText = messages
+        .filter(m => m.role === 'system')
+        .map(m => m.content)
+        .join('\n\n');
+
+      const contents = messages
+        .filter(m => m.role !== 'system')
+        .map(m => ({
+          role: m.role === 'assistant' ? 'model' : 'user',
+          parts: [{ text: m.content }]
+        }));
+
+      if (systemText) {
+        if (contents.length > 0 && contents[0].role === 'user') {
+          contents[0] = {
+            ...contents[0],
+            parts: [{ text: `${systemText}\n\n${contents[0].parts[0].text}` }]
+          };
+        } else {
+          contents.unshift({ role: 'user', parts: [{ text: systemText }] });
+        }
+      }
+
       // Log the full request for debugging
       logger.debug('api:google', 'Sending request to Google', {
         model,
         apiVersion,
         endpoint: endpoint,
-        promptLength: prompt.length,
+        systemPromptLength: systemText.length,
+        turnCount: contents.length,
       });
-      
+
       // Call Google Gemini API with dynamic endpoint
       const response = await fetch(endpoint, {
         method: 'POST',
@@ -77,16 +102,12 @@ getApiVersionForModel(model: string): 'v1' | 'v1beta' {
           'x-goog-api-key': apiKey,
         },
         body: JSON.stringify({
-          contents: [{
-            parts: [{
-              text: prompt
-            }]
-          }],
+          contents,
           generationConfig: {
-            temperature: 0.7,
+            temperature: options?.temperature ?? 0.7,
             topK: 1,
             topP: 0.8,
-            maxOutputTokens: 2048,
+            maxOutputTokens: options?.max_tokens || 2048,
           }
         }),
       });
@@ -94,18 +115,34 @@ getApiVersionForModel(model: string): 'v1' | 'v1beta' {
       if (!response.ok) {
         const errorText = await response.text();
         const truncatedError = errorText.length > 500 ? errorText.substring(0, 500) + '...' : errorText;
-        
+
+        console.error('🔍 [GOOGLE RAW ERROR] Full Error Response:', {
+          status: response.status,
+          model,
+          endpoint,
+          requestBody: { systemInstructionLength: systemText.length, contents },
+          errorBody: errorText,
+        });
+
         logger.error('api:google', 'API Error', {
           status: response.status,
           error: truncatedError
         });
-        
-        // Improved error handling with API version suggestions
+
+        // Surface Google's actual error message instead of a bare status code
         let userMessage = `API Error: ${response.status}`;
+        try {
+          const errorData = JSON.parse(errorText);
+          if (errorData?.error?.message) {
+            userMessage = errorData.error.message;
+          }
+        } catch (_e) {
+          // Not JSON — fall back to status code
+        }
         if (errorText.includes('v1beta')) {
           userMessage += '. The API endpoint may need to be updated. Please check your model configuration.';
         }
-        
+
         return Promise.resolve(this.handleError(userMessage, 'Message sending'));
       }
 
